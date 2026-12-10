@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 /** Version of this build, from package.json (see vite.config.ts). */
 export const APP_VERSION = __APP_VERSION__
@@ -19,7 +19,9 @@ export type UpdateState =
   | { status: 'checking' }
   | { status: 'latest' }
   | { status: 'checkFailed' }
-  | ({ status: 'available'; error?: 'download' | 'install' } & Release)
+  // `detail` is what the phone said went wrong, shown small under the error so a failure can be traced;
+  // `opened` means the installer was handed the file, which is where Android asks about installs
+  | ({ status: 'available'; error?: 'download' | 'install'; detail?: string; opened?: boolean } & Release)
   | ({ status: 'downloading'; progress: number } & Release)
 
 let state: UpdateState = { status: 'idle' }
@@ -101,18 +103,42 @@ export async function installUpdate() {
     })
     try {
       await FileTransfer.downloadFile({ url: rel.url, path: uri, progress: true })
-    } catch {
-      await Filesystem.deleteFile({ directory: Directory.Cache, path }).catch(() => {})
-      return set({ status: 'available', error: 'download', ...rel })
+    } catch (err) {
+      // On Android 8 to 10 the transfer plugin wants the shared-storage permission even for the
+      // app's own cache, and the app does not ask for it, so it is refused there every time.
+      // Fetch the file natively instead (no progress, but it is small) and write it ourselves.
+      if (!isPermissionError(err)) return failed(rel, path, 'download', err)
+      try {
+        const res = await CapacitorHttp.get({ url: rel.url, responseType: 'blob' })
+        if (res.status !== 200 || typeof res.data !== 'string') throw new Error(`HTTP ${res.status}`)
+        await Filesystem.writeFile({ directory: Directory.Cache, path, data: res.data })
+      } catch (err2) {
+        return failed(rel, path, 'download', err2)
+      }
     } finally {
       await progress.remove()
     }
   }
 
-  set({ status: 'available', ...rel })
   try {
     await FileOpener.open({ filePath: uri, contentType: APK_MIME })
-  } catch {
-    set({ status: 'available', error: 'install', ...rel })
+    set({ status: 'available', opened: true, ...rel })
+  } catch (err) {
+    set({ status: 'available', error: 'install', detail: describe(err), ...rel })
   }
+}
+
+/** The transfer plugin's "permission denied" (OS-PLUG-FLTR-0006). */
+const isPermissionError = (err: unknown) => /FLTR-0006|permission/i.test(describe(err))
+
+/** The plugin's own code and message, as short as they come, for the line under the error. */
+function describe(err: unknown) {
+  const e = err as { code?: string; message?: string } | undefined
+  return [e?.code, e?.message ?? String(err)].filter(Boolean).join(': ').slice(0, 160)
+}
+
+async function failed(rel: Release, path: string, error: 'download', err: unknown) {
+  const { Filesystem, Directory } = await import('@capacitor/filesystem')
+  await Filesystem.deleteFile({ directory: Directory.Cache, path }).catch(() => {})
+  set({ status: 'available', error, detail: describe(err), ...rel })
 }

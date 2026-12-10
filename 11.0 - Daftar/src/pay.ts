@@ -43,14 +43,22 @@ export const rateOf = (emp: Employee, s: Settings) => emp.rate ?? s.rate
 
 const money = (n: number) => Math.round(n * 100) / 100
 
-export type DayRow = { date: string; entries: Entry[]; minutes: number; regular: number; overtime: number; pay: number; paid: boolean }
-/** `paid` is the money of the days marked as paid; `remaining` is what is still owed. */
+/**
+ * `paid` says the day has been marked paid and `paidAmount` is the money that changed hands then.
+ * `changed` means the day's pay no longer matches it: hours were added or edited after paying.
+ * `open` means a shift of that day has no end yet, so its pay is still growing.
+ */
+export type DayRow = {
+  date: string; entries: Entry[]; minutes: number; regular: number; overtime: number; pay: number
+  paid: boolean; paidAmount: number; changed: boolean; open: boolean
+}
+/** `paid` is the money already handed over for the days in the period; `remaining` is what is still owed. */
 export type Summary = { days: DayRow[]; minutes: number; regular: number; overtime: number; pay: number; paid: number; remaining: number; rate: number }
 
 /** Per-day split: minutes up to the working day are regular, the rest is overtime at rate x multiplier. */
-export function summarize(emp: Employee, entries: Entry[], s: Settings, from: string, to: string, now = Date.now(), payments: Payment[] = []): Summary {
+export function summarize(emp: Employee, entries: Entry[], s: Settings, from: string, to: string, payments: Payment[] = [], now = Date.now()): Summary {
   const rate = rateOf(emp, s)
-  const settled = new Set(payments.filter((p) => p.empId === emp.id).map((p) => p.date))
+  const settled = new Map(payments.filter((p) => p.empId === emp.id).map((p) => [p.date, p]))
   const dayCap = Math.round(s.dayHours * 60)
   const byDay = new Map<string, Entry[]>()
   for (const e of entries) {
@@ -64,10 +72,17 @@ export function summarize(emp: Employee, entries: Entry[], s: Settings, from: st
       const regular = Math.min(minutes, dayCap)
       const overtime = minutes - regular
       const pay = money((regular / 60) * rate + (overtime / 60) * rate * s.otMult)
-      return { date, entries: es.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '')), minutes, regular, overtime, pay, paid: settled.has(date) }
+      const payment = settled.get(date)
+      // marks made before the amount was kept (1.1.5 to 1.1.7) count as the day's pay
+      const paidAmount = payment ? (payment.amount ?? pay) : 0
+      return {
+        date, entries: es.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '')), minutes, regular, overtime, pay,
+        paid: !!payment, paidAmount, changed: !!payment && paidAmount !== pay,
+        open: es.some((e) => e.start && !e.end && e.hours == null),
+      }
     })
-  const total = (k: 'minutes' | 'regular' | 'overtime' | 'pay') => days.reduce((n, d) => n + d[k], 0)
+  const total = (k: 'minutes' | 'regular' | 'overtime' | 'pay' | 'paidAmount') => days.reduce((n, d) => n + d[k], 0)
   const pay = money(total('pay'))
-  const paid = money(days.filter((d) => d.paid).reduce((n, d) => n + d.pay, 0))
+  const paid = money(total('paidAmount'))
   return { days, minutes: total('minutes'), regular: total('regular'), overtime: total('overtime'), pay, paid, remaining: money(pay - paid), rate }
 }

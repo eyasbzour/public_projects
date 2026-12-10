@@ -3,7 +3,7 @@
 // pages are written into a minimal PDF as JPEG images. The text isn't selectable; it is right.
 
 export type Align = 'start' | 'end'
-export type Table = { columns: { label: string; width: number; align: Align }[]; rows: string[][]; total?: string[] }
+export type Table = { columns: { label: string; width: number; align: Align }[]; rows: string[][]; totals?: string[][] }
 export type Section = { title: string; subtitle?: string; table: Table }
 
 const PAGE_W = 595.28, PAGE_H = 841.89 // A4 in points
@@ -87,9 +87,9 @@ export function drawPages(heading: string, subheading: string, sections: Section
       row(r, sec.table.columns, { size: 10, weight: 400, color: s.ink, height: ROW })
       hline(y)
     }
-    if (sec.table.total) {
+    for (const total of sec.table.totals ?? []) {
       if (y + ROW > PAGE_H - MARGIN) newPage()
-      row(sec.table.total, sec.table.columns, { size: 10.5, weight: 700, color: s.ink, fill: s.shade, height: ROW + 2 })
+      row(total, sec.table.columns, { size: 10.5, weight: 700, color: s.ink, fill: s.shade, height: ROW + 2 })
     }
     y += 26
   }

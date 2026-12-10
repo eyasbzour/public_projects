@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
-import { ArrowLeftIcon, CheckIcon, ExportIcon, FileCsvIcon, FilePdfIcon, FileXlsIcon, PencilSimpleIcon, PlusIcon, ShareNetworkIcon } from '@phosphor-icons/react'
+import { Fragment, useEffect, useState } from 'react'
+import { ArrowLeftIcon, CheckCircleIcon, CircleDashedIcon, CircleIcon, ExportIcon, FileCsvIcon, FilePdfIcon, FileXlsIcon, PencilSimpleIcon, PlusIcon, ShareNetworkIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useFmt } from '../i18n'
-import { rateOf, summarize } from '../pay'
+import { rateOf, summarize, type DayRow } from '../pay'
 import type { Period } from '../export'
-import { deleteEmployee, getState, isoDate, markPaid, matchesSearch, parseNum, saveEmployee, sortByName, useStore, type Employee } from '../store'
+import { deleteEmployee, getState, saveSettings, type EmpSort, restoreEmployee, isoDate, markPaid, matchesSearch, parseNum, saveEmployee, sortByName, useStore, type Employee } from '../store'
 import { ConfirmSheet, Empty, Field, PeriodPicker, SearchField, Sheet, useNow, usePeriod } from '../ui'
+import { Picker } from '../Picker'
 import { DaySheet } from './Day'
+import { showToast } from '../toast'
 
 export function Employees({ openId, setOpenId }: { openId: string | null; setOpenId: (id: string | null) => void }) {
   const { employees } = useStore()
@@ -26,7 +28,19 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
   const now = new Date()
   const from = isoDate(new Date(now.getFullYear(), now.getMonth(), 1))
   const to = isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0))
-  const shown = sortByName(employees, f.locale).filter((e) => matchesSearch(e, q))
+  const sums = new Map(employees.map((e) => [e.id, summarize(e, entries, settings, from, to)]))
+  // when each person last worked: "date start", a running shift counting as now
+  const last = new Map<string, string>()
+  for (const e of entries) {
+    const at = `${e.date} ${e.start && !e.end && e.hours == null ? '~' : e.start ?? ''}`
+    if (at > (last.get(e.empId) ?? '')) last.set(e.empId, at)
+  }
+  const sort = settings.empSort
+  const byName = sortByName(employees, f.locale) // ties keep name order: sort() is stable
+  const ordered = sort === 'pay' ? byName.sort((a, b) => sums.get(b.id)!.pay - sums.get(a.id)!.pay)
+    : sort === 'recent' ? byName.sort((a, b) => (last.get(b.id) ?? '').localeCompare(last.get(a.id) ?? ''))
+    : byName
+  const shown = ordered.filter((e) => matchesSearch(e, q))
 
   // A new person lands somewhere in the alphabetical list, so keep the list in place and point
   // at the row instead. A search filter would hide it, so clear the search.
@@ -37,7 +51,7 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
   useEffect(() => {
     if (!newId) return
     document.getElementById(`emp-${newId}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    const timer = setTimeout(() => setNewId(null), 2600)
+    const timer = setTimeout(() => setNewId(null), 1800) // the glow in index.css is gone by 1650ms
     return () => clearTimeout(timer)
   }, [newId])
 
@@ -47,7 +61,7 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
         <h1>{t('nav.employees')}</h1>
         <div className="top-actions">
           {employees.length > 0 && (
-            <button className="btn btn-secondary btn-small" onClick={() => setExporting(true)}><FileXlsIcon size={18} />{t('emp.exportAll')}</button>
+            <button className="btn btn-secondary btn-small" onClick={() => setExporting(true)}><ExportIcon size={18} />{t('emp.exportAll')}</button>
           )}
           <button className="icon-btn icon-btn-accent" aria-label={t('emp.add')} onClick={() => setAdding(true)}><PlusIcon size={20} weight="bold" /></button>
         </div>
@@ -62,10 +76,18 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
       ) : (
         <>
           <div className="sticky-search"><SearchField value={q} onChange={setQ} placeholder={t('emp.search')} /></div>
+          {/* with a few people, a quiet line over the list: how many, and a sort that stays as chosen */}
+          {employees.length >= 3 && shown.length > 0 && (
+            <div className="list-head">
+              <span>{shown.length === 1 ? t('emp.count1') : t('emp.count', { n: shown.length })}</span>
+              <Picker className="picker-sort" value={sort} onChange={(v) => saveSettings({ empSort: v as EmpSort })} title={t('emp.sort')}
+                options={[{ value: 'name', label: t('emp.sortName') }, { value: 'pay', label: t('emp.sortPay') }, { value: 'recent', label: t('emp.sortRecent') }]} />
+            </div>
+          )}
           {shown.length === 0 && <p className="muted pad">{t('emp.noMatch', { q })}</p>}
           {shown.length > 0 && <ul className="list">
             {shown.map((e) => {
-              const r = summarize(e, entries, settings, from, to)
+              const r = sums.get(e.id)!
               return (
                 <li key={e.id} id={`emp-${e.id}`} className={e.id === newId ? 'is-new' : undefined}>
                   <button className="emp-row" onClick={() => onOpen(e.id)}>
@@ -81,6 +103,11 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
                       <span className="muted">{f.hm(r.minutes)} {t('emp.thisMonth')}</span>
                     </span>
                   </button>
+                  {e.id === newId && (
+                    <svg className="row-trace" aria-hidden="true">
+                      <rect width="100%" height="100%" rx="8" pathLength={100} />
+                    </svg>
+                  )}
                 </li>
               )
             })}
@@ -94,6 +121,9 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
   )
 }
 
+/** What the paid check is about to do: settle a day, clear its mark, or settle a changed day at its new pay. */
+type PayQuestion = { kind: 'pay' | 'unpay' | 'again'; date: string; now: number; was: number }
+
 function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) {
   const { entries, settings, paid } = useStore()
   useNow(60_000) // shifts on the clock keep counting
@@ -102,10 +132,15 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
   const period = usePeriod()
   const [editing, setEditing] = useState(false)
   const [day, setDay] = useState<string | null>(null)
-  const [ask, setAsk] = useState<{ date: string; on: boolean } | null>(null)
-  const r = summarize(emp, entries, settings, period.period.from, period.period.to, Date.now(), paid)
-
-  // both ways change what the books say, so both ask first
+  // Marking and un-marking both change what the books say, so both ask first. The question is kept
+  // apart from whether its sheet is open, so the text stays put while the sheet slides away.
+  const [ask, setAsk] = useState<PayQuestion | null>(null)
+  const [asking, setAsking] = useState(false)
+  const r = summarize(emp, entries, settings, period.period.from, period.period.to, paid)
+  const question = (d: DayRow) => {
+    setAsk(d.changed ? { kind: 'again', date: d.date, now: d.pay, was: d.paidAmount } : { kind: d.paid ? 'unpay' : 'pay', date: d.date, now: d.pay, was: d.paidAmount })
+    setAsking(true)
+  }
 
   return (
     <>
@@ -136,41 +171,64 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
       {r.days.length === 0 ? (
         <p className="muted pad">{t('sum.noDays')}</p>
       ) : (
+        <>
+        {/* names the checkbox column; until the first day is ever marked paid, also says what it is for */}
+        <div className="days-head" aria-hidden>
+          <span className="days-head-hint">{paid.length === 0 && t('pay.columnHint')}</span>
+          <span className="days-head-paid">{t('sum.paid')}</span>
+        </div>
         <ul className="list days">
           {r.days.map((d) => (
             <li key={d.date} className="day-line">
               <button className="day-row" onClick={() => setDay(d.date)}>
                 <span className="day-date">{f.day(d.date)}</span>
                 <span className="day-times num muted">
-                  {d.entries.map((e) => (e.hours != null ? f.hm(e.hours * 60) : `${e.start}-${e.end ?? '…'}`)).join('  ')}
+                  {/* each in its own <bdi>, in the reading direction: an Arabic range starts on the right */}
+                  {d.entries.map((e, i) => <Fragment key={e.id}>{i > 0 && '  '}<bdi dir={f.dir}>{f.entry(e)}</bdi></Fragment>)}
                 </span>
                 <span className="day-figs num">
                   {d.minutes === 0 ? <span className="live">{t('entry.open')}</span> : <span>{f.hm(d.minutes)}</span>}
                   {d.overtime > 0 && <span className="ot">+{f.hm(d.overtime)}</span>}
+                  {/* paid, then the hours changed: say by how much, which way */}
+                  {d.changed && (
+                    <span className="paid-changed">
+                      {d.pay > d.paidAmount ? t('pay.owedMore', { amount: f.money(d.pay - d.paidAmount) }) : t('pay.overpaid', { amount: f.money(d.paidAmount - d.pay) })}
+                    </span>
+                  )}
                 </span>
               </button>
+              {/* a shift still on the clock has pay that is still growing, so it can't be settled yet */}
               <button
-                className={`day-paid${d.paid ? ' is-paid' : ''}`}
+                className={`day-paid${d.paid ? ' is-paid' : ''}${d.changed ? ' is-changed' : ''}`}
                 aria-pressed={d.paid}
-                aria-label={d.paid ? t('pay.markUnpaid') : t('pay.markPaid')}
-                onClick={() => setAsk({ date: d.date, on: !d.paid })}
+                aria-label={d.changed ? t('pay.markAgain') : d.paid ? t('pay.markUnpaid') : d.open ? t('pay.openShift') : t('pay.markPaid')}
+                title={!d.paid && d.open ? t('pay.openShift') : undefined}
+                disabled={!d.paid && d.open}
+                onClick={() => question(d)}
               >
-                <CheckIcon size={20} weight={d.paid ? 'bold' : 'regular'} />
+                {/* a round checkbox: empty is owed, filled is paid; a warning when the pay moved after paying */}
+                {d.changed ? <WarningCircleIcon size={24} weight="fill" />
+                  : d.paid ? <CheckCircleIcon size={24} weight="fill" />
+                  : d.open ? <CircleDashedIcon size={24} />
+                  : <CircleIcon size={24} />}
               </button>
             </li>
           ))}
         </ul>
+        </>
       )}
 
       <EmployeeForm open={editing} emp={emp} onClose={() => setEditing(false)} onDeleted={onBack} />
       <DaySheet date={day} empId={emp.id} onClose={() => setDay(null)} />
       <ConfirmSheet
-        open={!!ask}
-        title={ask?.on ? t('pay.markPaid') : t('pay.markUnpaid')}
-        message={ask ? t(ask.on ? 'pay.confirm' : 'pay.confirmUnpaid', { date: f.day(ask.date) }) : ''}
-        confirmLabel={ask?.on ? t('pay.markPaid') : t('pay.markUnpaid')}
-        onConfirm={() => ask && markPaid(emp.id, ask.date, ask.on)}
-        onClose={() => setAsk(null)}
+        open={asking}
+        title={ask?.kind === 'unpay' ? t('pay.markUnpaid') : t('pay.markPaid')}
+        message={!ask ? '' : t(ask.kind === 'pay' ? 'pay.confirm' : ask.kind === 'unpay' ? 'pay.confirmUnpaid' : 'pay.confirmAgain', {
+          date: f.day(ask.date), now: f.money(ask.now), was: f.money(ask.was),
+        })}
+        confirmLabel={ask?.kind === 'unpay' ? t('pay.markUnpaid') : t('pay.markPaid')}
+        onConfirm={() => ask && markPaid(emp.id, ask.date, ask.kind === 'unpay' ? null : ask.now)}
+        onClose={() => setAsking(false)}
       />
     </>
   )
@@ -303,9 +361,10 @@ function EmployeeFormBody({ emp, onClose, onCreated, onDeleted }: { emp?: Employ
   }
   const reallyDelete = () => {
     if (!emp) return
-    deleteEmployee(emp.id)
+    const removed = deleteEmployee(emp.id)
     onClose()
     onDeleted?.()
+    if (removed) showToast(t('toast.employeeDeleted', { name: emp.name }), () => restoreEmployee(removed))
   }
 
   return (
@@ -336,6 +395,7 @@ function EmployeeFormBody({ emp, onClose, onCreated, onDeleted }: { emp?: Employ
         title={t('emp.delete')}
         message={t('emp.deleteConfirm', { name: emp?.name ?? '' })}
         confirmLabel={t('emp.delete')}
+        danger
         onConfirm={reallyDelete}
         onClose={() => setAskingDelete(false)}
       />

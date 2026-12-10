@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { PlusIcon, XIcon } from '@phosphor-icons/react'
 import { useFmt } from '../i18n'
-import { entryMinutes, isLive } from '../pay'
-import { clockIn, clockOut, clockOutAll, isoDate, matchesSearch, openEntry, restoreEntries, resumeEntry, sortByName, useStore, type Employee } from '../store'
+import { entryMinutes, isLive, toMin } from '../pay'
+import { clockIn, clockOut, clockOutAll, isoDate, matchesSearch, openEntry, restoreEntries, resumeEntry, sortByName, unaddEntry, useStore, type Employee, type Entry } from '../store'
 import { showToast } from '../toast'
 import { Empty, SearchField, useNow } from '../ui'
 import { EmployeeForm } from './Employees'
+
 
 /** Above this many people Today gets a search box. */
 const SEARCH_FROM = 8
@@ -34,6 +35,20 @@ export function Today({ goSettings }: { goSettings: () => void }) {
     showToast(t('toast.clockedOutAll', { n: before.length }), () => restoreEntries(before))
   }
 
+  // every clock action says what it did, with an Undo, like clocking everyone out
+  const doClockIn = (emp: Employee) => {
+    const id = clockIn(emp.id)
+    showToast(t('toast.clockedIn', { name: emp.name }), () => unaddEntry(id))
+  }
+  const doClockOut = (emp: Employee, open: Entry) => {
+    const mins = clockOut(open)
+    showToast(mins == null ? t('toast.clockOutDropped', { name: emp.name }) : t('toast.clockedOut', { name: emp.name, h: f.hm(mins) }), () => restoreEntries([open]))
+  }
+  const doResume = (emp: Employee, last: Entry) => {
+    resumeEntry(last)
+    showToast(t('toast.resumed', { name: emp.name }), () => restoreEntries([last]))
+  }
+
   const row = (emp: Employee) => {
     const open = openEntry(entries, emp.id)
     const done = entries.filter((e) => e.empId === emp.id && e.date === today && e !== open).reduce((n, e) => n + entryMinutes(e), 0)
@@ -42,30 +57,36 @@ export function Today({ goSettings }: { goSettings: () => void }) {
     const last = entries
       .filter((e) => e.empId === emp.id && e.date === today && e.start && e.end)
       .sort((a, b) => b.start!.localeCompare(a.start!))[0]
-    const onClockIn = () => (last ? setChoosing(emp.id) : clockIn(emp.id))
+    // came in later than work starts (Settings), on their first shift of the day; a few minutes are no news
+    const first = entries.filter((e) => e.empId === emp.id && e.date === today && e.start).sort((a, b) => a.start!.localeCompare(b.start!))[0]
+    const late = settings.dayStart && open && open === first ? toMin(open.start!) - toMin(settings.dayStart) : 0
+    const onClockIn = () => (last ? setChoosing(emp.id) : doClockIn(emp))
     return (
       <li key={emp.id} className={`clock-row${open ? ' is-in' : ''}`}>
         <div className="clock-who">
           <span className="clock-name" dir="auto">{emp.name}</span>
           <span className="clock-sub num">
-            {open ? t('clock.since', { time: open.start! }) : worked ? t('clock.today', { h: f.hm(worked) }) : t('clock.idle')}
+            {open ? t('clock.since', { time: f.time(open.start!) }) : worked ? t('clock.today', { h: f.hm(worked) }) : t('clock.idle')}
+            {late > settings.lateGrace && <><span className="late">{t('clock.late', { h: f.hm(late) })}</span></>}
           </span>
         </div>
         {open && <span className="clock-timer num">{f.hm(worked)}</span>}
         {choosing !== emp.id && (
-          <button className={`btn ${open ? 'btn-ink' : 'btn-primary'}`} onClick={() => (open ? clockOut(open) : onClockIn())}>
+          <button className={`btn ${open ? 'btn-ink' : 'btn-primary'}`} onClick={() => (open ? doClockOut(emp, open) : onClockIn())}>
             {open ? t('clock.out') : t('clock.in')}
           </button>
         )}
+        {choosing === emp.id && (
+          <button className="icon-btn" aria-label={t('common.cancel')} onClick={() => setChoosing(null)}><XIcon size={18} /></button>
+        )}
         {choosing === emp.id && last && (
           <div className="clock-choice">
-            <button className="btn btn-secondary btn-small" onClick={() => { resumeEntry(last); setChoosing(null) }}>
-              {t('clock.resume', { time: last.start! })}
+            <button className="btn btn-secondary btn-small" onClick={() => { doResume(emp, last); setChoosing(null) }}>
+              {t('clock.resume', { time: f.time(last.start!) })}
             </button>
-            <button className="btn btn-primary btn-small" onClick={() => { clockIn(emp.id); setChoosing(null) }}>
+            <button className="btn btn-primary btn-small" onClick={() => { doClockIn(emp); setChoosing(null) }}>
               {t('clock.newShift')}
             </button>
-            <button className="icon-btn" aria-label={t('common.cancel')} onClick={() => setChoosing(null)}><XIcon size={18} /></button>
           </div>
         )}
       </li>

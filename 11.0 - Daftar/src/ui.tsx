@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { MagnifyingGlassIcon, XIcon } from '@phosphor-icons/react'
 import { useFmt } from './i18n'
 import { isoDate, useStore } from './store'
 import type { Period } from './export'
 import { installUpdate, type UpdateState } from './update'
+import { DateField } from './DateField'
 
 /* Android back button: open sheets register a closer here; App pops the newest first. */
 export const backStack: (() => void)[] = []
@@ -84,7 +86,7 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
   useEffect(() => {
     const d = ref.current!
     let phase: 'idle' | 'maybe' | 'drag' = 'idle'
-    let fromGrab = false, startY = 0, lastY = 0, lastT = 0, dy = 0, velocity = 0
+    let fromGrab = false, slop = 6, startY = 0, lastY = 0, lastT = 0, dy = 0, velocity = 0
 
     const onStart = (e: TouchEvent) => {
       if (e.touches.length > 1 || !d.open) return
@@ -92,6 +94,9 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
       if (target.closest('dialog') !== d) return // a sheet opened from inside this one
       if (target.closest('[data-no-drag]')) return // e.g. a time wheel, which scrolls itself
       fromGrab = !!target.closest('.sheet-grab')
+      // a finger tapping a button drifts a little: only a clear pull drags, or the tap is lost
+      // (on iPhone a dragged touch never clicks), as Done in the time picker was
+      slop = !fromGrab && target.closest('button, a, input, select, textarea, label') ? 18 : 6
       if (!fromGrab && d.scrollTop > 0) return // content is scrolled: let it scroll
       phase = 'maybe'
       startY = lastY = e.touches[0].clientY
@@ -104,8 +109,8 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
       dy = y - startY
       if (phase === 'maybe') {
         // the grab bar drags both ways (upwards with resistance); content only downwards from its top
-        if ((dy > 6 && (fromGrab || d.scrollTop <= 0)) || (dy < -6 && fromGrab)) phase = 'drag'
-        else if (dy < -6 && !fromGrab) { phase = 'idle'; return } // scrolling the content up
+        if ((dy > slop && (fromGrab || d.scrollTop <= 0)) || (dy < -slop && fromGrab)) phase = 'drag'
+        else if (dy < -slop && !fromGrab) { phase = 'idle'; return } // scrolling the content up
         else return
       }
       e.preventDefault()
@@ -135,7 +140,10 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
     }
   }, [])
 
-  return (
+  // Rendered at the end of <body>, not where it is used: a sheet opened from inside a form field's
+  // <label> would otherwise pass every tap on it (the dimmed area, the readout) on to the label's
+  // button, which opened it again; a time picker then never closed on a tap away.
+  return createPortal(
     <dialog
       ref={ref}
       className="sheet"
@@ -158,7 +166,8 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
         </div>
         {(open || closing) && children}
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }
 
@@ -166,11 +175,13 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
  * A yes/no question in a sheet. The phone's WebView does not show the browser's own confirm()
  * window, so anything that must ask before it acts asks here.
  */
-export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, onClose }: {
+export function ConfirmSheet({ open, title, message, confirmLabel, danger, onConfirm, onClose }: {
   open: boolean
   title: string
   message: string
   confirmLabel: string
+  /** the answer destroys something (deleting a person): its button is red, not the app's green */
+  danger?: boolean
   onConfirm: () => void
   onClose: () => void
 }) {
@@ -178,11 +189,11 @@ export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, on
   return (
     <Sheet open={open} onClose={onClose} title={title}>
       <div className="stack">
-        <p>{message}</p>
+        <p className="confirm-text">{message}</p>
         <div className="actions">
           <span className="spacer" />
           <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="btn btn-primary" onClick={() => { onConfirm(); onClose() }}>{confirmLabel}</button>
+          <button type="button" className={`btn ${danger ? 'btn-destructive' : 'btn-primary'}`} onClick={() => { onConfirm(); onClose() }}>{confirmLabel}</button>
         </div>
       </div>
     </Sheet>
@@ -253,10 +264,10 @@ export function PeriodPicker({ state }: { state: ReturnType<typeof usePeriod> })
       {preset === 'custom' && (
         <div className="row-2">
           <Field label={t('period.from')}>
-            <input type="date" value={period.from} max={period.to} onChange={(e) => e.target.value && setCustom({ ...period, from: e.target.value })} />
+            <DateField value={period.from} max={period.to} onChange={(from) => setCustom({ ...period, from })} title={t('period.from')} />
           </Field>
           <Field label={t('period.to')}>
-            <input type="date" value={period.to} min={period.from} onChange={(e) => e.target.value && setCustom({ ...period, to: e.target.value })} />
+            <DateField value={period.to} min={period.from} onChange={(to) => setCustom({ ...period, to })} title={t('period.to')} />
           </Field>
         </div>
       )}
@@ -289,9 +300,16 @@ export function UpdateAction({ state }: { state: UpdateState }) {
   return <button className="btn btn-primary btn-small" onClick={() => void installUpdate()}>{t('upd.install')}</button>
 }
 
+/** What went wrong with an update, with the phone's own words after it. */
 export function updateError(state: UpdateState, t: ReturnType<typeof useFmt>['t']) {
   if (state.status !== 'available' || !state.error) return null
-  return state.error === 'download' ? t('upd.downloadFailed') : t('upd.installFailed')
+  const text = state.error === 'download' ? t('upd.downloadFailed') : t('upd.installFailed')
+  return state.detail ? `${text} (${state.detail})` : text
+}
+
+/** Once the installer has the file: Android may first ask to allow installs from Daftar. */
+export function updateHint(state: UpdateState, t: ReturnType<typeof useFmt>['t']) {
+  return state.status === 'available' && !state.error && state.opened ? t('upd.installHint') : null
 }
 
 /** Search box with its icon and one clear button (the browser's own clear button is hidden in CSS). */

@@ -18,6 +18,7 @@
   --focus: 0 0 0 3px light-dark(oklch(0.52 0.13 152 / 0.35), oklch(0.74 0.15 152 / 0.45));
 
   --r: 10px;      /* controls, rows */
+  --r-s: 6px;     /* badges and small boxes inside a row */
   --r-sheet: 20px;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);           /* strong ease-out for UI */
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);    /* sheets */
@@ -66,18 +67,17 @@ a { color: var(--accent-text); }
 .screen {
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* the top padding is a variable so a sticky search can pull itself up by exactly that much */
-  --screen-top: calc(var(--safe-top) + 12px);
-  padding: var(--screen-top) 16px 24px;
+  /* the padding under the status bar is a variable so a sticky search can pull itself up by
+     exactly that much and no further: past it the box would slide under the status bar */
+  --screen-pad: 12px;
+  padding: calc(var(--safe-top) + var(--screen-pad)) 16px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  animation: enter 180ms var(--ease);
+  gap: 16px; /* no entrance: switching tabs happens all day, and should feel instant */
 }
 /* Children keep their own height and the screen scrolls. Without this a long list shrinks to fit
    (it has overflow: hidden), and the rows below the fold are cut off with nothing to scroll. */
 .screen > * { flex: none; }
-@keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 
 .tabs {
   display: grid;
@@ -124,6 +124,7 @@ a { color: var(--accent-text); }
 .btn-secondary { background: var(--surface-2); color: var(--text); }
 .btn-ghost { color: var(--muted); }
 .btn-danger { color: var(--danger); padding-inline: 4px; }
+.btn-destructive { background: var(--danger); color: var(--accent-ink); }
 .btn-small { min-height: 44px; padding: 0 14px; font-size: 14px; }
 
 .icon-btn {
@@ -160,7 +161,10 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .picker > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker svg { color: var(--muted); flex: none; }
 .picker:focus-visible { border-color: var(--accent); }
-.picker-filter { background: var(--surface-2); border-color: transparent; font-weight: 500; }
+.picker-filter { background: var(--surface-2); border-color: transparent; }
+/* a sort choice in a list's header line: just its text and a caret, no field around it */
+.picker.picker-sort { width: auto; min-height: 36px; padding: 0 4px; gap: 4px; border: 0; background: none; font-size: 13px; font-weight: 600; color: var(--muted); }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -6px 0 -10px; font-size: 13px; color: var(--muted); padding-inline-start: 2px; }
 .picker-search { padding-bottom: 10px; }
 .picker-list { display: flex; flex-direction: column; }
 .picker-list button {
@@ -176,6 +180,10 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .field-error { font-size: 13px; color: var(--danger); }
 
 .input-suffix { position: relative; display: block; }
+/* grace period: the number, then its unit */
+.grace { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.grace input { font-variant-numeric: tabular-nums; }
+.grace .segmented button { padding: 0 12px; }
 .input-suffix input { padding-inline-end: 56px; font-variant-numeric: tabular-nums; }
 .suffix { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
 
@@ -189,12 +197,16 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
   scrollbar-width: none;
 }
 .segmented button {
-  flex: 1 0 auto;
+  /* four choices fit on one line down to a 360px phone */
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: calc(var(--r) - 3px);
   font-size: 14px;
-  font-weight: 500;
   color: var(--muted);
   transition: background-color 150ms var(--ease), color 150ms var(--ease);
 }
@@ -208,7 +220,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
   display: inline-block;
   margin-inline-start: 6px;
   padding: 0 6px;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   background: var(--accent-soft);
   color: var(--accent-text);
   font-size: 12px;
@@ -216,6 +228,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
   line-height: 20px;
 }
 .live { color: var(--accent-text); font-weight: 600; }
+.late { color: var(--danger); font-weight: 600; white-space: nowrap; }
 
 .notice {
   display: flex;
@@ -243,15 +256,19 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .clock-row.is-in { background: var(--accent-soft); }
 .clock-who { flex: 1; min-width: 0; display: grid; }
 /* a name is what you must read here: wrap to two lines before cutting */
-.clock-name, .emp-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.clock-name, .emp-name { justify-self: start; max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* a Latin name in Arabic still lines up on the right */
 .clock-name { font-weight: 600; font-size: 17px; }
 .clock-sub { font-size: 13px; color: var(--muted); }
 .is-in .clock-sub { color: var(--accent-text); }
 .clock-timer { font-weight: 700; font-size: 17px; color: var(--accent-text); }
 .clock-row { flex-wrap: wrap; }
 .clock-row > .btn { min-width: 112px; min-height: 48px; }
+/* a small phone: a slimmer button leaves "In since 7:55 AM" one line */
+@media (max-width: 374px) { .clock-row > .btn { min-width: 96px; padding-inline: 12px; } }
+.cal-empty { color: var(--muted); font-size: 14px; text-align: center; padding: 8px 16px; text-wrap: balance; }
 .clock-choice { flex-basis: 100%; display: flex; align-items: center; gap: 8px; }
-.clock-choice .btn { flex: 1; }
+.clock-choice .btn { flex: 1 1 auto; }
+.clock-sub .late { display: block; }
 
 .search { position: relative; display: block; }
 .search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
@@ -266,7 +283,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 /* the search box stays at the top of the screen while the list under it scrolls */
 .sticky-search {
   position: sticky;
-  top: calc(-1 * var(--screen-top, 12px));
+  top: calc(-1 * var(--screen-pad, 12px));
   z-index: 3;
   padding-bottom: 8px;
   margin-bottom: -8px;
@@ -280,16 +297,41 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .emp-sub { font-size: 13px; color: var(--muted); }
 .emp-figs { display: grid; justify-items: end; font-weight: 600; }
 .emp-figs .muted { font-size: 12px; font-weight: 400; }
-/* a person just added: a green ring that fades out after a moment */
-.list > li.is-new .emp-row { animation: row-new 2.6s var(--ease) both; }
+/* A person just added: a thin glowing line runs once around the row's border, from the top corner
+   on the reading side back to it, then fades. It waits 300ms for the add sheet (CLOSE_MS 280 in
+   ui.tsx) to slide away, takes 900ms round the border, and is gone by 1650ms. The row itself only
+   takes the faintest tint, so the line does the pointing. */
+.list > li { scroll-margin-top: 64px; } /* clear of the sticky search when scrolled to */
+.list > li.is-new { position: relative; }
+.list > li.is-new .emp-row { animation: row-new 1650ms linear both; }
 @keyframes row-new {
-  0%, 60% { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
-  100% { background: transparent; box-shadow: inset 0 0 0 2px transparent; }
+  0%, 100% { background: transparent; }
+  18%, 73% { background: color-mix(in oklch, var(--accent-soft) 30%, transparent); }
 }
+.row-trace {
+  position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px);
+  overflow: visible; pointer-events: none;
+  color: var(--accent);
+  filter: drop-shadow(0 0 2px var(--accent));
+  animation: trace-fade 1650ms linear both;
+}
+[dir="rtl"] .row-trace { transform: scaleX(-1); } /* start at the top right and run the other way */
+/* with motion reduced the animations are off: the full ring shows, still, until it is removed */
+.row-trace rect {
+  fill: none; stroke: currentColor; stroke-width: 1.5;
+  stroke-dasharray: 100 100; stroke-dashoffset: 0;
+  animation: trace-line 900ms cubic-bezier(0.45, 0, 0.25, 1) 300ms both;
+}
+@keyframes trace-line { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes trace-fade { 0%, 73% { opacity: 1; } 100% { opacity: 0; } }
 
 .days .day-row { min-height: 52px; }
+/* a small header over the days: what the circles are for, and "Paid" right over their column */
+.days-head { display: flex; align-items: end; gap: 8px; margin-bottom: -8px; /* sits close to its list, not the stack's full gap */ font-size: 12px; color: var(--muted); }
+.days-head-hint { flex: 1; min-width: 0; padding-inline-start: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.days-head-paid { flex: none; width: 58px; text-align: center; font-weight: 600; } /* 56px column + the list's border */
 /* the day row and its paid check side by side */
-.day-line { display: flex; align-items: center; }
+.day-line { display: flex; align-items: stretch; } /* the checkbox column runs the full row height */
 .day-line .day-row { flex: 1; min-width: 0; }
 .day-paid {
   display: grid; place-items: center; flex: none;
@@ -298,10 +340,15 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
   color: var(--muted);
 }
 .day-paid:active { background: var(--surface-2); }
-.day-paid.is-paid { color: var(--accent-text); background: var(--accent-soft); }
-.day-date { min-width: 88px; flex: none; font-weight: 500; font-size: 14px; white-space: nowrap; }
-.day-times { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start; }
-[dir="rtl"] .day-times { text-align: end; }
+.day-paid svg { transition: transform 160ms var(--ease); }
+.day-paid:active:not(:disabled) svg { transform: scale(0.9); } /* the circle gives under the finger */
+.day-paid.is-paid { color: var(--accent); }
+/* paid, but the day's pay changed afterwards: the check asks to be settled again */
+.day-paid.is-changed { color: var(--danger); }
+.day-paid:disabled { opacity: 0.45; }
+.paid-changed { font-size: 12px; font-weight: 600; color: var(--danger); white-space: nowrap; }
+.day-date { min-width: 88px; flex: none; font-size: 14px; white-space: nowrap; }
+.day-times { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-figs { display: grid; justify-items: end; font-weight: 600; font-size: 15px; }
 .ot { font-size: 12px; color: var(--accent-text); }
 
@@ -334,7 +381,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .format-hint { font-size: 13px; color: var(--muted); }
 
 /* ---------- calendar ---------- */
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; touch-action: pan-y; } /* sideways swipes turn the month */
 .cal-head { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); padding-bottom: 2px; }
 .cal-day {
   aspect-ratio: 1 / 1.1;
@@ -345,10 +392,23 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
   border-radius: var(--r);
   background: var(--surface);
   border: 1px solid transparent;
-  transition: transform 120ms var(--ease);
+  transition: transform 160ms var(--ease);
 }
-.cal-day:active { transform: scale(0.94); }
-.cal-num { font-size: 15px; font-weight: 500; }
+.cal-day:active { transform: scale(0.96); }
+/* a paid day: a small check in the top corner, on the reading side's end */
+.cal-paid { position: absolute; top: 5px; inset-inline-end: 5px; color: var(--accent); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: -4px; font-size: 12px; color: var(--muted); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-legend-ot { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--accent); }
+.cal-legend-paid { color: var(--accent); }
+/* a new month slides in a little from the side it came from: quick, it happens often */
+.cal.from-next { animation: cal-in-next 200ms var(--ease) both; }
+.cal.from-prev { animation: cal-in-prev 200ms var(--ease) both; }
+@keyframes cal-in-next { from { opacity: 0.3; transform: translateX(16px); } }
+@keyframes cal-in-prev { from { opacity: 0.3; transform: translateX(-16px); } }
+[dir="rtl"] .cal.from-next { animation-name: cal-in-prev; }
+[dir="rtl"] .cal.from-prev { animation-name: cal-in-next; }
+.cal-num { font-size: 15px; }
 .cal-hours { font-size: 11px; font-weight: 600; color: var(--muted); min-height: 1.2em; }
 .cal-day.has-time { background: var(--surface-2); }
 .cal-day.has-time .cal-hours { color: var(--text); }
@@ -442,6 +502,9 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .time-field .num { font-size: 17px; }
 .time-sheet { display: grid; gap: 12px; }
 .time-readout { text-align: center; font-size: 40px; font-weight: 700; letter-spacing: 0.02em; }
+.date-readout { font-size: 26px; letter-spacing: 0; }
+.wheels.date-wheels { grid-template-columns: 0.7fr 1.6fr 1fr; }
+.date-wheels .wheel-item { font-size: 19px; }
 .wheels { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 220px; }
 .wheels::before { /* the band the chosen row sits in */
   content: ""; position: absolute; inset-inline: 0; top: 88px; height: 44px;
@@ -460,6 +523,8 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 }
 .wheel-item[aria-selected="true"] { color: var(--text); font-weight: 700; }
 .wheels-colon { position: relative; font-size: 22px; font-weight: 700; padding: 0 4px; }
+.wheels.is-12 { grid-template-columns: 1fr auto 1fr 1fr; }
+.wheels.is-12.half-first { grid-template-columns: 1fr 1fr auto 1fr; }
 
 /* ---------- updates ---------- */
 .update-banner {
@@ -476,6 +541,31 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .update-text .field-error { font-weight: 400; }
 .upd-progress { font-size: 14px; font-weight: 600; color: var(--accent-text); padding-inline: 8px; white-space: nowrap; }
 .version-row { display: flex; align-items: center; gap: 12px; }
+/* side by side when they fit, one above the other when the labels are long (Arabic, large text) */
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.backup-actions .btn { flex: 1 1 150px; gap: 8px; }
+.confirm-text { white-space: pre-line; } /* a question, then its details on their own line */
+/* restoring a backup: two ways, the usual one marked */
+.restore-option {
+  display: grid; gap: 4px; padding: 14px 16px; text-align: start; width: 100%;
+  border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
+}
+.restore-option.is-main { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.restore-option:active { background: var(--surface-2); }
+.restore-option-title { font-weight: 600; }
+.restore-option-hint { font-size: 13px; color: var(--muted); }
+/* each place the two phones disagree: both versions, the chosen one outlined, and the switch */
+.conflicts { display: grid; gap: 10px; }
+.conflict { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.conflict-title { font-weight: 600; font-size: 14px; }
+.conflict-sides { display: grid; gap: 4px; }
+.conflict-sides > div { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 6px 8px; border-radius: var(--r-s); border: 1px solid transparent; }
+.conflict-sides > div.is-chosen { border-color: var(--accent); background: color-mix(in oklch, var(--accent-soft) 40%, transparent); }
+.conflict-sides dt { font-size: 12px; color: var(--muted); padding-top: 1px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.conflict-sides dt .tag { margin: 0; font-size: 11px; line-height: 18px; }
+.conflict-note { font-size: 13px; color: var(--muted); }
+.conflict-entry { font-size: 13px; }
+.conflict-sides dd { font-size: 13px; overflow-wrap: anywhere; }
 .about { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
 .about > div { display: flex; justify-content: space-between; gap: 12px; }
 .about dt { color: var(--muted); }
@@ -488,7 +578,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 
 /* ---------- a phone held sideways: little height, so everything packs tighter ---------- */
 @media (orientation: landscape) and (max-height: 560px) {
-  .screen { --screen-top: calc(var(--safe-top) + 6px); padding: var(--screen-top) 20px 12px; gap: 10px; }
+  .screen { --screen-pad: 6px; padding: calc(var(--safe-top) + var(--screen-pad)) 20px 12px; gap: 10px; }
   .top { min-height: 40px; }
   .top h1 { font-size: 20px; }
   .top p { font-size: 13px; }
@@ -506,6 +596,11 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
   .sheet { max-height: 96dvh; }
 }
 
+/* less motion, not none: nothing slides or scales, but things still fade in and out */
+@keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  *, *::before, *::after { transition-property: opacity, color, background-color, border-color, box-shadow !important; scroll-behavior: auto !important; }
+  .btn:active, .icon-btn:active, .cal-day:active, .day-paid:active svg { transform: none !important; }
+  .toast, .cal.from-next, .cal.from-prev { animation-name: fade !important; }
+  .row-trace { display: none !important; } /* the ring that runs round a new row: its colour flash stays */
 }

@@ -1,4 +1,4 @@
-import { useStore, parseDate, type Lang, type Settings } from './store'
+import { useStore, parseDate, type Entry, type Lang, type Settings } from './store'
 
 const en = {
   'app.name': 'Daftar',
@@ -9,6 +9,7 @@ const en = {
 
   'today.empty': 'No employees yet',
   'today.emptyHint': 'Add your team, then clock them in and out from here.',
+  'cal.noPeople': 'Add people in Employees, and the hours they work fill in this month.',
   'today.onShift': '{n} on shift',
   'rate.missing': 'Hourly rate is 0, so pay shows as 0.',
   'rate.fix': 'Set rate',
@@ -16,12 +17,14 @@ const en = {
   'clock.in': 'Clock in',
   'clock.out': 'Clock out',
   'clock.since': 'In since {time}',
+  'clock.late': '{h} late',
   'clock.idle': 'Not clocked in',
   'clock.today': '{h} today',
-  'clock.resume': 'Resume from {time}',
-  'clock.newShift': 'New shift now',
+  'clock.resume': 'Resume {time} shift',
+  'clock.newShift': 'New shift',
 
   'cal.all': 'All employees',
+  'cal.allPaid': 'Everyone paid',
   'day.empty': 'Nothing logged on this day.',
   'day.future': "This day hasn't come yet, so no time can be logged on it.",
   'day.add': 'Add entry',
@@ -45,6 +48,12 @@ const en = {
   'entry.duplicate': 'This employee already has an entry on this day.',
 
   'emp.search': 'Search employees',
+  'emp.sort': 'Sort by',
+  'emp.sortName': 'Name (A–Z)',
+  'emp.sortPay': 'Most pay this month',
+  'emp.sortRecent': 'Worked most recently',
+  'emp.count': '{n} people',
+  'emp.count1': '1 person',
   'emp.add': 'Add employee',
   'emp.edit': 'Edit employee',
   'emp.name': 'Name',
@@ -79,15 +88,26 @@ const en = {
   'sum.pay': 'Pay',
   'sum.paid': 'Paid',
   'sum.remaining': 'Remaining',
-  'pay.confirm': 'Mark {date} as paid?',
-  'pay.confirmUnpaid': 'Mark {date} as not paid?',
-  'pay.markPaid': 'Mark as paid',
-  'pay.markUnpaid': 'Mark as unpaid',
-  'pay.unpaid': 'Not paid',
   'sum.rate': 'Rate',
   'sum.otRate': 'Overtime rate',
   'sum.noDays': 'No time logged in this period.',
   'sum.total': 'Total',
+
+  'pay.markPaid': 'Mark as paid',
+  'pay.markUnpaid': 'Mark as unpaid',
+  'pay.markAgain': 'Pay changed after it was marked paid',
+  'pay.openShift': 'A shift on this day is still running',
+  'pay.confirm': 'Mark {date} as paid ({now})?',
+  'pay.confirmUnpaid': 'Mark {date} as not paid?',
+  'pay.confirmAgain': '{date} was marked paid at {was}. Its pay is now {now}. Mark it paid at {now}?',
+  'pay.unpaid': 'Not paid',
+  'pay.changed': 'Changed',
+  'pay.columnHint': 'Mark each day paid once you pay for it',
+  'pay.changedFrom': 'Paid {was}, changed since',
+  'pay.owedMore': '+{amount} owed',
+  'pay.overpaid': '{amount} overpaid',
+  'pay.changedOwed': 'Paid {was}, {amount} more owed since',
+  'pay.changedOver': 'Paid {was}, {amount} overpaid since',
 
   'export.title': 'Export',
   'export.allTitle': 'Export all employees',
@@ -108,6 +128,18 @@ const en = {
 
   'set.pay': 'Pay',
   'set.dayHours': 'Working day',
+  'set.dayStart': 'Work starts at',
+  'set.clock': 'Clock',
+  'set.clock12': '12-hour',
+  'set.clock24': '24-hour',
+  'set.dayStartHint': 'Adding hours opens the clock at this time. Clear it if work has no set start.',
+  'set.dayStartOff': 'Optional. Set it to open the clock there when adding hours, and to see who comes in late.',
+  'set.notSet': 'Not set',
+  'set.grace': 'Grace period',
+  'set.graceHint': 'Clocking in after {time} shows as late.',
+  'set.graceUnit': 'Unit',
+  'set.minutes': 'Minutes',
+  'set.hours': 'Hours',
   'set.dayHoursHint': 'Hours past this in one day count as overtime.',
   'set.rate': 'Hourly rate',
   'set.otMult': 'Overtime multiplier',
@@ -125,6 +157,41 @@ const en = {
   'upd.install': 'Update',
   'upd.downloading': 'Downloading {p}%',
   'upd.version': 'Version',
+  'data.title': 'Your data',
+  'data.hint': 'Everything is kept on this phone only. Save a backup to keep a copy, or to move your data to another phone.',
+  'data.save': 'Save backup',
+  'data.restore': 'Restore backup',
+  'data.restoreConfirm': 'Replace everything on this phone with the backup from {date}? What is here now will be replaced.',
+  'data.counts': 'Employees: {emps} · Entries: {entries}',
+  'data.restored': 'Backup restored',
+  'data.notBackup': "This file isn't a Daftar backup.",
+  'data.newer': 'This backup is from a newer version of Daftar. Update the app, then try again.',
+  'data.damaged': 'This backup is damaged or incomplete. Nothing was changed.',
+  'data.readFailed': "Couldn't read the file.",
+  'data.saveFailed': "Couldn't save the backup. Try again.",
+  'data.merged': 'Backup merged',
+  'restore.from': 'Backup from {date}',
+  'restore.merge': 'Merge with this phone',
+  'restore.mergeHint': "Adds what this phone doesn't have. Where the two differ, you choose.",
+  'restore.replace': 'Replace everything',
+  'restore.replaceHint': 'This phone ends up exactly like the backup.',
+  'restore.adds': 'New from the backup: employees {people} · days {days} · paid marks {paid}',
+  'restore.nothingNew': 'This phone already has everything in the backup.',
+  'restore.differ': 'Different on each phone ({n}). Choose what to keep:',
+  'restore.mine': 'This phone',
+  'restore.theirs': 'Backup',
+  'restore.matchQ': '{name} was added on both phones.',
+  'restore.same': 'Same person',
+  'restore.separate': 'Two people',
+  'restore.personQ': "{name}'s details differ",
+  'restore.noPhone': 'no phone',
+  'restore.defaultRate': 'default rate',
+  'restore.doMerge': 'Merge',
+  'restore.newer': 'Changed last',
+  'restore.deletedTheirs': 'Deleted in the backup, but changed on this phone afterwards.',
+  'restore.deletedMine': 'Deleted on this phone, but changed in the backup afterwards.',
+  'restore.keep': 'Keep',
+  'restore.remove': 'Delete',
   'about.developedBy': 'Developed by',
   'about.contact': 'Contact the developer',
   'upd.check': 'Check for updates',
@@ -133,6 +200,7 @@ const en = {
   'upd.checkFailed': "Couldn't check for updates. Are you online?",
   'upd.downloadFailed': 'Download failed. Try again.',
   'upd.installFailed': "Couldn't open the installer. Try again.",
+  'upd.installHint': 'If Android asks, allow Daftar to install apps, then tap Update again.',
 
   'unit.h': 'h',
   'unit.m': 'm',
@@ -147,12 +215,20 @@ const en = {
   'common.undo': 'Undo',
   'toast.entryDeleted': 'Entry deleted',
   'toast.clockedOutAll': '{n} clocked out',
+  'toast.clockedIn': '{name} clocked in',
+  'toast.clockedOut': '{name} clocked out · {h}',
+  'toast.clockOutDropped': "{name}'s shift was under a minute, so it wasn't kept",
+  'toast.resumed': '{name} is back on shift',
+  'toast.employeeDeleted': '{name} deleted',
   'today.onShiftGroup': 'On shift',
   'today.othersGroup': 'Not on shift',
   'today.clockOutAll': 'Clock everyone out',
   'common.search': 'Search',
   'time.now': 'Now',
   'time.hours': 'Hours',
+  'date.day': 'Day',
+  'date.month': 'Month',
+  'date.year': 'Year',
   'time.minutes': 'Minutes',
   'common.done': 'Done',
   'common.next': 'Next',
@@ -169,6 +245,7 @@ const ar: Record<Key, string> = {
 
   'today.empty': 'لا يوجد موظفون بعد',
   'today.emptyHint': 'أضف فريقك، ثم سجّل دخولهم وخروجهم من هنا.',
+  'cal.noPeople': 'أضف موظفين من صفحة الموظفين، وستظهر ساعات عملهم في هذا الشهر.',
   'today.onShift': '{n} في الدوام',
   'rate.missing': 'أجر الساعة 0، لذلك يظهر الأجر 0.',
   'rate.fix': 'حدّد الأجر',
@@ -176,12 +253,14 @@ const ar: Record<Key, string> = {
   'clock.in': 'تسجيل دخول',
   'clock.out': 'تسجيل خروج',
   'clock.since': 'داخل منذ {time}',
+  'clock.late': 'متأخر {h}',
   'clock.idle': 'لم يسجّل دخولًا',
   'clock.today': '{h} اليوم',
-  'clock.resume': 'استئناف من {time}',
-  'clock.newShift': 'دوام جديد الآن',
+  'clock.resume': 'استئناف دوام {time}',
+  'clock.newShift': 'دوام جديد',
 
   'cal.all': 'كل الموظفين',
+  'cal.allPaid': 'دُفع للجميع',
   'day.empty': 'لا شيء مسجّل في هذا اليوم.',
   'day.future': 'هذا اليوم لم يأتِ بعد، فلا يمكن تسجيل وقت فيه.',
   'day.add': 'إضافة سجل',
@@ -205,6 +284,12 @@ const ar: Record<Key, string> = {
   'entry.duplicate': 'لهذا الموظف سجل في هذا اليوم بالفعل.',
 
   'emp.search': 'ابحث عن موظف',
+  'emp.sort': 'الترتيب حسب',
+  'emp.sortName': 'الاسم (أ–ي)',
+  'emp.sortPay': 'الأعلى أجرًا هذا الشهر',
+  'emp.sortRecent': 'الأحدث عملًا',
+  'emp.count': 'الموظفون: {n}',
+  'emp.count1': 'الموظفون: 1',
   'emp.add': 'إضافة موظف',
   'emp.edit': 'تعديل الموظف',
   'emp.name': 'الاسم',
@@ -239,15 +324,26 @@ const ar: Record<Key, string> = {
   'sum.pay': 'الأجر',
   'sum.paid': 'المدفوع',
   'sum.remaining': 'المتبقي',
-  'pay.confirm': 'هل تريد اعتبار {date} مدفوعًا؟',
-  'pay.confirmUnpaid': 'هل تريد اعتبار {date} غير مدفوع؟',
-  'pay.markPaid': 'تحديد كمدفوع',
-  'pay.markUnpaid': 'إلغاء الدفع',
-  'pay.unpaid': 'غير مدفوع',
   'sum.rate': 'الأجر بالساعة',
   'sum.otRate': 'أجر الساعة الإضافية',
   'sum.noDays': 'لا يوجد وقت مسجّل في هذه الفترة.',
   'sum.total': 'المجموع',
+
+  'pay.markPaid': 'تحديد كمدفوع',
+  'pay.markUnpaid': 'إلغاء الدفع',
+  'pay.markAgain': 'تغيّر الأجر بعد تحديده كمدفوع',
+  'pay.openShift': 'ما زال هناك دوام مفتوح في هذا اليوم',
+  'pay.confirm': 'هل تريد اعتبار {date} مدفوعًا ({now})؟',
+  'pay.confirmUnpaid': 'هل تريد اعتبار {date} غير مدفوع؟',
+  'pay.confirmAgain': 'تم اعتبار {date} مدفوعًا بمبلغ {was}، وأصبح أجره الآن {now}. هل تريد اعتباره مدفوعًا بمبلغ {now}؟',
+  'pay.unpaid': 'غير مدفوع',
+  'pay.changed': 'تغيّر',
+  'pay.columnHint': 'علّم كل يوم مدفوعًا بعد دفع أجره',
+  'pay.changedFrom': 'دُفع {was} ثم تغيّر',
+  'pay.owedMore': 'مستحق {amount} إضافية',
+  'pay.overpaid': 'دُفع {amount} زيادة',
+  'pay.changedOwed': 'دُفع {was}، ثم استُحق {amount} إضافية',
+  'pay.changedOver': 'دُفع {was}، ثم تبيّن أنه زاد {amount}',
 
   'export.title': 'تصدير',
   'export.allTitle': 'تصدير كل الموظفين',
@@ -268,6 +364,18 @@ const ar: Record<Key, string> = {
 
   'set.pay': 'الأجر',
   'set.dayHours': 'يوم العمل',
+  'set.dayStart': 'بداية العمل',
+  'set.clock': 'الساعة',
+  'set.clock12': '12 ساعة',
+  'set.clock24': '24 ساعة',
+  'set.dayStartHint': 'تُفتح الساعة على هذا الوقت عند إضافة ساعات. امسحه إن لم يكن للعمل وقت بداية ثابت.',
+  'set.dayStartOff': 'اختياري. حدّده لتُفتح الساعة عليه عند إضافة ساعات، ولترى من يتأخر.',
+  'set.notSet': 'غير محدد',
+  'set.grace': 'مهلة التأخير',
+  'set.graceHint': 'تسجيل الدخول بعد {time} يظهر كتأخير.',
+  'set.graceUnit': 'الوحدة',
+  'set.minutes': 'دقائق',
+  'set.hours': 'ساعات',
   'set.dayHoursHint': 'الساعات التي تتجاوز هذا في اليوم تُحسب إضافية.',
   'set.rate': 'أجر الساعة',
   'set.otMult': 'مضاعف الساعة الإضافية',
@@ -285,6 +393,41 @@ const ar: Record<Key, string> = {
   'upd.install': 'تحديث',
   'upd.downloading': 'جارٍ التنزيل {p}%',
   'upd.version': 'الإصدار',
+  'data.title': 'بياناتك',
+  'data.hint': 'كل البيانات محفوظة على هذا الهاتف فقط. احفظ نسخة احتياطية للاحتفاظ بها أو لنقل بياناتك إلى هاتف آخر.',
+  'data.save': 'حفظ نسخة احتياطية',
+  'data.restore': 'استعادة نسخة احتياطية',
+  'data.restoreConfirm': 'استبدال كل البيانات على هذا الهاتف بالنسخة الاحتياطية المحفوظة في {date}؟ ستُستبدل البيانات الحالية.',
+  'data.counts': 'الموظفون: {emps} · السجلات: {entries}',
+  'data.restored': 'تمت استعادة النسخة الاحتياطية',
+  'data.notBackup': 'هذا الملف ليس نسخة احتياطية من دفتر.',
+  'data.newer': 'هذه النسخة من إصدار أحدث من دفتر. حدّث التطبيق ثم حاول مرة أخرى.',
+  'data.damaged': 'هذه النسخة تالفة أو ناقصة. لم يتغيّر شيء.',
+  'data.readFailed': 'تعذّرت قراءة الملف.',
+  'data.saveFailed': 'تعذّر حفظ النسخة الاحتياطية. حاول مرة أخرى.',
+  'data.merged': 'تم دمج النسخة الاحتياطية',
+  'restore.from': 'نسخة احتياطية من {date}',
+  'restore.merge': 'الدمج مع هذا الهاتف',
+  'restore.mergeHint': 'يضيف ما ليس على هذا الهاتف. وحيث يختلفان تختار أنت.',
+  'restore.replace': 'استبدال كل شيء',
+  'restore.replaceHint': 'يصبح هذا الهاتف مطابقًا للنسخة الاحتياطية تمامًا.',
+  'restore.adds': 'الجديد من النسخة: الموظفون {people} · الأيام {days} · أيام مدفوعة {paid}',
+  'restore.nothingNew': 'كل ما في النسخة الاحتياطية موجود على هذا الهاتف.',
+  'restore.differ': 'مختلف بين الهاتفين ({n}). اختر ما تريد الاحتفاظ به:',
+  'restore.mine': 'هذا الهاتف',
+  'restore.theirs': 'النسخة',
+  'restore.matchQ': 'أُضيف {name} على الهاتفين.',
+  'restore.same': 'الشخص نفسه',
+  'restore.separate': 'شخصان',
+  'restore.personQ': 'بيانات {name} مختلفة',
+  'restore.noPhone': 'بلا هاتف',
+  'restore.defaultRate': 'الأجر الافتراضي',
+  'restore.doMerge': 'دمج',
+  'restore.newer': 'الأحدث تعديلًا',
+  'restore.deletedTheirs': 'حُذف في النسخة، لكنه عُدِّل على هذا الهاتف بعد ذلك.',
+  'restore.deletedMine': 'حُذف على هذا الهاتف، لكنه عُدِّل في النسخة بعد ذلك.',
+  'restore.keep': 'إبقاء',
+  'restore.remove': 'حذف',
   'about.developedBy': 'تطوير',
   'about.contact': 'تواصل مع المطوّر',
   'upd.check': 'البحث عن تحديثات',
@@ -293,6 +436,7 @@ const ar: Record<Key, string> = {
   'upd.checkFailed': 'تعذّر البحث عن تحديثات. هل أنت متصل بالإنترنت؟',
   'upd.downloadFailed': 'فشل التنزيل. حاول مرة أخرى.',
   'upd.installFailed': 'تعذّر فتح أداة التثبيت. حاول مرة أخرى.',
+  'upd.installHint': 'إذا طلب أندرويد ذلك، اسمح لدفتر بتثبيت التطبيقات ثم اضغط تحديث مرة أخرى.',
 
   'unit.h': 'س',
   'unit.m': 'د',
@@ -307,12 +451,20 @@ const ar: Record<Key, string> = {
   'common.undo': 'تراجع',
   'toast.entryDeleted': 'تم حذف السجل',
   'toast.clockedOutAll': 'تم تسجيل خروج {n}',
+  'toast.clockedIn': 'سُجّل دخول {name}',
+  'toast.clockedOut': 'سُجّل خروج {name} · {h}',
+  'toast.clockOutDropped': 'مناوبة {name} أقل من دقيقة، فلم تُحفظ',
+  'toast.resumed': 'عاد {name} إلى الدوام',
+  'toast.employeeDeleted': 'تم حذف {name}',
   'today.onShiftGroup': 'في الدوام',
   'today.othersGroup': 'خارج الدوام',
   'today.clockOutAll': 'تسجيل خروج الجميع',
   'common.search': 'بحث',
   'time.now': 'الآن',
   'time.hours': 'الساعات',
+  'date.day': 'اليوم',
+  'date.month': 'الشهر',
+  'date.year': 'السنة',
   'time.minutes': 'الدقائق',
   'common.done': 'تم',
   'common.next': 'التالي',
@@ -334,18 +486,45 @@ export function formatters(s: Settings) {
   const cur = new Intl.NumberFormat(locale, { style: 'currency', currency: s.currency })
   const dateFmt = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' })
   const longDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+  const hmOf = (mins: number) => {
+    const h = Math.floor(mins / 60)
+    const m = Math.round(mins % 60)
+    if (!h) return `${m}${t('unit.m')}`
+    return m ? `${h}${t('unit.h')} ${m}${t('unit.m')}` : `${h}${t('unit.h')}`
+  }
+  // 12-hour times: "8:30 PM", "8:30 م". Times run in the reading direction: in Arabic a range
+  // starts on the right ("8 ص – 4:30 م" read right to left), shown in elements set to `dir`.
+  const [AM, PM] = s.lang === 'ar' ? ['ص', 'م'] : ['AM', 'PM']
+  const parts = (hm: string, short = false) => {
+    const [h, m] = hm.split(':').map(Number)
+    // in a range, on the hour reads "8" as phone calendars write it: "8–11:30 AM"
+    const clock = short && m === 0 ? String(h % 12 || 12) : `${h % 12 || 12}:${String(m).padStart(2, '0')}`
+    return { clock, half: h >= 12 ? PM : AM }
+  }
+  const mark = (half: string) => `\u00A0${half}`
+  const time = (hm: string) => (s.clock === 24 ? hm : `${parts(hm).clock}${mark(parts(hm).half)}`)
+  /** "8–11:30 AM", "8 AM–4:30 PM", "8:00 AM–…" while still running */
+  const range = (from: string, to?: string) => {
+    if (!to) return `${time(from)}–…`
+    if (s.clock === 24) return `${from}–${to}`
+    const [a, b] = [parts(from, true), parts(to, true)]
+    return a.half === b.half ? `${a.clock}–${b.clock}${mark(b.half)}` : `${a.clock}${mark(a.half)}–${b.clock}${mark(b.half)}`
+  }
   return {
     t,
     locale,
     money: (n: number) => cur.format(n),
+    time,
+    range,
+    /** the direction times and ranges read in */
+    dir: (s.lang === 'ar' ? 'rtl' : 'ltr') as 'rtl' | 'ltr',
+    /** one entry as shown in lists: its hours, or its start and end */
+    entry: (e: Entry) => (e.hours != null ? hmOf(e.hours * 60) : range(e.start!, e.end)),
+    am: AM,
+    pm: PM,
     /** list separator: Arabic text uses its own comma */
     listSep: s.lang === 'ar' ? '، ' : ', ',
-    hm: (mins: number) => {
-      const h = Math.floor(mins / 60)
-      const m = Math.round(mins % 60)
-      if (!h) return `${m}${t('unit.m')}`
-      return m ? `${h}${t('unit.h')} ${m}${t('unit.m')}` : `${h}${t('unit.h')}`
-    },
+    hm: hmOf,
     /** f.hm without the space and minute unit, for tight spots: 3h12, 8h */
     hmCompact: (mins: number) => {
       const h = Math.floor(mins / 60)

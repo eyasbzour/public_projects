@@ -16,10 +16,42 @@ test('splits each day into regular and overtime, honours own rate, overnight and
     { id: '7', empId: 'a', date: '2026-11-30', hours: 8 }, // outside period
     { id: '8', empId: 'b', date: '2026-12-01', hours: 8 }, // someone else
   ]
-  const r = summarize(emp, entries, { ...s }, '2026-12-01', '2026-12-31', now)
+  const r = summarize(emp, entries, { ...s }, '2026-12-01', '2026-12-31', [], now)
   assert.equal(r.minutes, (9.5 + 6 + 4 + 4) * 60)
   assert.equal(r.overtime, 90)
   assert.equal(r.pay, 8 * 30 + 1.5 * 45 + 6 * 30 + 4 * 30 + 4 * 30)
   assert.equal(r.days.find((d) => d.date === '2026-12-04')?.minutes, 0)
   assert.equal(r.days.find((d) => d.date === '2026-12-10')?.minutes, 240)
+})
+
+test('paid days keep the amount they were paid at, and a later change shows', () => {
+  const s = { dayHours: 8, rate: 10, otMult: 1.5, currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const
+  const emp = { id: 'a', name: 'Huda' }
+  const now = new Date(2026, 11, 10, 12, 0).getTime()
+  const entries = [
+    { id: '1', empId: 'a', date: '2026-12-01', hours: 8 }, // 80, paid 80
+    { id: '2', empId: 'a', date: '2026-12-02', hours: 9 }, // 95 now, paid 80 before an hour was added
+    { id: '3', empId: 'a', date: '2026-12-03', hours: 4 }, // 40, marked by 1.1.5-1.1.7 without an amount
+    { id: '4', empId: 'a', date: '2026-12-04', hours: 2 }, // 20, not paid
+    { id: '5', empId: 'a', date: '2026-12-10', start: '10:00' }, // on the clock: 2h so far
+  ]
+  const at = '2026-12-05T10:00:00.000Z'
+  const payments = [
+    { empId: 'a', date: '2026-12-01', at, amount: 80 },
+    { empId: 'a', date: '2026-12-02', at, amount: 80 },
+    { empId: 'a', date: '2026-12-03', at },
+    { empId: 'a', date: '2026-12-09', at, amount: 50 }, // a day with no time: not counted
+    { empId: 'b', date: '2026-12-04', at, amount: 20 }, // someone else's
+  ]
+  const r = summarize(emp, entries, { ...s }, '2026-12-01', '2026-12-31', payments, now)
+  const day = (d: string) => r.days.find((x) => x.date === d)!
+  assert.deepEqual([day('2026-12-01').paid, day('2026-12-01').changed], [true, false])
+  assert.deepEqual([day('2026-12-02').paidAmount, day('2026-12-02').pay, day('2026-12-02').changed], [80, 95, true])
+  assert.deepEqual([day('2026-12-03').paidAmount, day('2026-12-03').changed], [40, false])
+  assert.deepEqual([day('2026-12-04').paid, day('2026-12-04').paidAmount], [false, 0])
+  assert.equal(day('2026-12-10').open, true)
+  assert.equal(day('2026-12-01').open, false)
+  assert.equal(r.pay, 80 + 95 + 40 + 20 + 20)
+  assert.equal(r.paid, 80 + 80 + 40)
+  assert.equal(r.remaining, 15 + 20 + 20)
 })

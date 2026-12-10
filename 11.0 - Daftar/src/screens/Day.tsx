@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { PlusIcon } from '@phosphor-icons/react'
 import { useFmt } from '../i18n'
 import { entryMinutes } from '../pay'
-import { deleteEntry, isoDate, openEntry, parseNum, restoreEntries, saveEntry, sortByName, useStore, type Entry } from '../store'
+import { addHours, deleteEntry, isoDate, nowHM, openEntry, parseNum, restoreEntries, saveEntry, sortByName, useStore, type Entry } from '../store'
 import { Field, Segmented, Sheet, useNow } from '../ui'
 import { EmployeePicker } from '../EmployeePicker'
 import { TimeField } from '../TimeField'
@@ -25,8 +25,15 @@ function DayBody({ date, empId, onSaved }: { date: string; empId?: string; onSav
   useNow(60_000) // a shift on the clock keeps counting
 
   if (editing) {
-    // saving or deleting settles that entry, so the sheet closes instead of sitting on the old list
-    return <EntryForm entry={editing === 'new' ? undefined : editing} date={date} empId={empId} onDone={() => { setEditing(null); onSaved?.() }} />
+    // saving or deleting settles that entry, so the sheet closes instead of sitting on the old
+    // list; Cancel changed nothing and goes back to the day's list
+    return (
+      <EntryForm
+        entry={editing === 'new' ? undefined : editing} date={date} empId={empId}
+        onDone={() => { setEditing(null); onSaved?.() }}
+        onCancel={() => setEditing(null)}
+      />
+    )
   }
 
   const dayEntries = entries.filter((e) => e.date === date && (!empId || e.empId === empId))
@@ -52,7 +59,7 @@ function DayBody({ date, empId, onSaved }: { date: string; empId?: string; onSav
             </div>
             {list.map((e) => (
               <button key={e.id} className="entry-row" onClick={() => setEditing(e)}>
-                <span className="num ltr">{e.hours != null ? f.hm(entryMinutes(e)) : `${e.start} - ${e.end ?? ''}`}</span>
+                <bdi className="num" dir={f.dir}>{e.hours != null ? f.hm(entryMinutes(e)) : e.end ? f.range(e.start!, e.end) : f.time(e.start!)}</bdi>
                 {e.start && !e.end && e.hours == null
                   ? <span className="live">{t('entry.open')}</span>
                   : list.length > 1 && <span className="num muted">{f.hm(entryMinutes(e))}</span>}
@@ -68,8 +75,8 @@ function DayBody({ date, empId, onSaved }: { date: string; empId?: string; onSav
   )
 }
 
-function EntryForm({ entry, date, empId, onDone }: { entry?: Entry; date: string; empId?: string; onDone: () => void }) {
-  const { employees, entries } = useStore()
+function EntryForm({ entry, date, empId, onDone, onCancel }: { entry?: Entry; date: string; empId?: string; onDone: () => void; onCancel: () => void }) {
+  const { employees, entries, settings } = useStore()
   const { t, locale } = useFmt()
   // employees who already have an entry on this day (other than the one being edited)
   const taken = new Set(entries.filter((x) => x.date === date && x.id !== entry?.id).map((x) => x.empId))
@@ -116,10 +123,10 @@ function EntryForm({ entry, date, empId, onDone }: { entry?: Entry; date: string
       {mode === 'times' ? (
         <div className="row-2">
           <Field label={t('entry.start')} error={error}>
-            <TimeField value={start} onChange={(v) => { setStart(v); setError('') }} title={t('entry.start')} />
+            <TimeField value={start} onChange={(v) => { setStart(v); setError('') }} title={t('entry.start')} suggest={!settings.dayStart || (isToday && nowHM() < settings.dayStart) ? undefined : settings.dayStart} />
           </Field>
           <Field label={t('entry.end')} error={endError} hint={start && end && end < start ? t('entry.overnight') : isToday ? t('entry.endHint') : undefined}>
-            <TimeField value={end} onChange={(v) => { setEnd(v); setEndError('') }} title={t('entry.end')} clearable />
+            <TimeField value={end} onChange={(v) => { setEnd(v); setEndError('') }} title={t('entry.end')} clearable suggest={isToday || !(start || settings.dayStart) ? undefined : addHours(start || settings.dayStart, settings.dayHours)} />
           </Field>
         </div>
       ) : (
@@ -130,13 +137,13 @@ function EntryForm({ entry, date, empId, onDone }: { entry?: Entry; date: string
       <div className="actions">
         {entry && (
           <button type="button" className="btn btn-danger" onClick={() => {
-            deleteEntry(entry.id)
-            showToast(t('toast.entryDeleted'), () => restoreEntries([entry]))
+            const paidMarks = deleteEntry(entry.id)
+            showToast(t('toast.entryDeleted'), () => restoreEntries([entry], paidMarks))
             onDone()
           }}>{t('common.delete')}</button>
         )}
         <span className="spacer" />
-        <button type="button" className="btn btn-ghost" onClick={onDone}>{t('common.cancel')}</button>
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('common.cancel')}</button>
         <button type="submit" className="btn btn-primary">{t('common.save')}</button>
       </div>
     </form>
