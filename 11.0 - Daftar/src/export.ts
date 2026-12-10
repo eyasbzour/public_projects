@@ -49,10 +49,10 @@ export async function exportCsv(emps: Employee[], state: State, p: Period) {
     const str = String(v)
     return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
   }
-  const rows: (string | number)[][] = [[t('x.employee'), t('x.date'), t('x.times'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), t('sum.rate'), `${t('sum.pay')} (${s.currency})`]]
+  const rows: (string | number)[][] = [[t('x.employee'), t('x.date'), t('x.times'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), t('sum.rate'), `${t('sum.pay')} (${s.currency})`, t('sum.paid')]]
   for (const e of emps) {
-    const r = summarize(e, state.entries, s, p.from, p.to)
-    for (const d of r.days) rows.push([e.name, d.date, timesOf(d, f), h(d.minutes), h(d.regular), h(d.overtime), r.rate, d.pay])
+    const r = summarize(e, state.entries, s, p.from, p.to, Date.now(), state.paid)
+    for (const d of r.days) rows.push([e.name, d.date, timesOf(d, f), h(d.minutes), h(d.regular), h(d.overtime), r.rate, d.pay, d.paid ? t('sum.paid') : t('pay.unpaid')])
   }
   const csv = '\uFEFF' + rows.map((r) => r.map(quote).join(',')).join('\r\n') + '\r\n'
   const bytes = new TextEncoder().encode(csv)
@@ -66,21 +66,30 @@ export async function exportPdf(emps: Employee[], state: State, p: Period) {
   const f = formatters(state.settings)
   const { t } = f
   const s = state.settings
-  const sums = emps.map((e) => ({ e, r: summarize(e, state.entries, s, p.from, p.to) }))
+  const sums = emps.map((e) => ({ e, r: summarize(e, state.entries, s, p.from, p.to, Date.now(), state.paid) }))
   const sections: Section[] = []
   if (emps.length > 1) {
     sections.push({
       title: t('x.summary'),
       table: {
         columns: [
-          { label: t('x.employee'), width: 0.34, align: 'start' },
-          { label: t('sum.days'), width: 0.1, align: 'end' },
-          { label: t('sum.hours'), width: 0.18, align: 'end' },
-          { label: t('sum.overtime'), width: 0.18, align: 'end' },
-          { label: t('sum.pay'), width: 0.2, align: 'end' },
+          { label: t('x.employee'), width: 0.26, align: 'start' },
+          { label: t('sum.days'), width: 0.08, align: 'end' },
+          { label: t('sum.hours'), width: 0.13, align: 'end' },
+          { label: t('sum.overtime'), width: 0.13, align: 'end' },
+          { label: t('sum.pay'), width: 0.13, align: 'end' },
+          { label: t('sum.paid'), width: 0.13, align: 'end' },
+          { label: t('sum.remaining'), width: 0.14, align: 'end' },
         ],
-        rows: sums.map(({ e, r }) => [e.name, String(r.days.length), f.hm(r.minutes), f.hm(r.overtime), f.money(r.pay)]),
-        total: [t('sum.total'), '', f.hm(sums.reduce((n, x) => n + x.r.minutes, 0)), f.hm(sums.reduce((n, x) => n + x.r.overtime, 0)), f.money(sums.reduce((n, x) => n + x.r.pay, 0))],
+        rows: sums.map(({ e, r }) => [e.name, String(r.days.length), f.hm(r.minutes), f.hm(r.overtime), f.money(r.pay), f.money(r.paid), f.money(r.remaining)]),
+        total: [
+          t('sum.total'), '',
+          f.hm(sums.reduce((n, x) => n + x.r.minutes, 0)),
+          f.hm(sums.reduce((n, x) => n + x.r.overtime, 0)),
+          f.money(sums.reduce((n, x) => n + x.r.pay, 0)),
+          f.money(sums.reduce((n, x) => n + x.r.paid, 0)),
+          f.money(sums.reduce((n, x) => n + x.r.remaining, 0)),
+        ],
       },
     })
   }
@@ -91,14 +100,15 @@ export async function exportPdf(emps: Employee[], state: State, p: Period) {
       subtitle: `${t('emp.perHour', { rate: f.money(r.rate) })}${e.phone ? `   ${e.phone}` : ''}`,
       table: {
         columns: [
-          { label: t('x.date'), width: 0.2, align: 'start' },
-          { label: t('x.times'), width: 0.32, align: 'start' },
-          { label: t('sum.hours'), width: 0.16, align: 'end' },
-          { label: t('sum.overtime'), width: 0.14, align: 'end' },
-          { label: t('sum.pay'), width: 0.18, align: 'end' },
+          { label: t('x.date'), width: 0.18, align: 'start' },
+          { label: t('x.times'), width: 0.27, align: 'start' },
+          { label: t('sum.hours'), width: 0.14, align: 'end' },
+          { label: t('sum.overtime'), width: 0.12, align: 'end' },
+          { label: t('sum.paid'), width: 0.13, align: 'start' },
+          { label: t('sum.pay'), width: 0.16, align: 'end' },
         ],
-        rows: r.days.map((d) => [f.day(d.date), timesOf(d, f), f.hm(d.minutes), d.overtime ? f.hm(d.overtime) : '', f.money(d.pay)]),
-        total: [t('sum.total'), '', f.hm(r.minutes), f.hm(r.overtime), f.money(r.pay)],
+        rows: r.days.map((d) => [f.day(d.date), timesOf(d, f), f.hm(d.minutes), d.overtime ? f.hm(d.overtime) : '', d.paid ? t('sum.paid') : t('pay.unpaid'), f.money(d.pay)]),
+        total: [t('sum.total'), '', f.hm(r.minutes), f.hm(r.overtime), '', f.money(r.pay)],
       },
     })
   }
@@ -115,17 +125,17 @@ export async function exportExcel(emps: Employee[], state: State, p: Period) {
   const used = new Set<string>()
   const periodRow = [t('x.period'), `${f.date(p.from)} - ${f.date(p.to)}`]
 
-  const sums = emps.map((e) => ({ e, r: summarize(e, state.entries, s, p.from, p.to) }))
+  const sums = emps.map((e) => ({ e, r: summarize(e, state.entries, s, p.from, p.to, Date.now(), state.paid) }))
 
   const summary = [
     periodRow,
     [],
-    [t('x.employee'), t('sum.days'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), t('sum.rate'), t('sum.otRate'), `${t('sum.pay')} (${s.currency})`],
-    ...sums.map(({ e, r }) => [e.name, r.days.length, h(r.minutes), h(r.regular), h(r.overtime), r.rate, r.rate * s.otMult, r.pay]),
-    [t('sum.total'), '', h(sums.reduce((n, x) => n + x.r.minutes, 0)), h(sums.reduce((n, x) => n + x.r.regular, 0)), h(sums.reduce((n, x) => n + x.r.overtime, 0)), '', '', Math.round(sums.reduce((n, x) => n + x.r.pay, 0) * 100) / 100],
+    [t('x.employee'), t('sum.days'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), t('sum.rate'), t('sum.otRate'), `${t('sum.pay')} (${s.currency})`, `${t('sum.paid')} (${s.currency})`, `${t('sum.remaining')} (${s.currency})`],
+    ...sums.map(({ e, r }) => [e.name, r.days.length, h(r.minutes), h(r.regular), h(r.overtime), r.rate, r.rate * s.otMult, r.pay, r.paid, r.remaining]),
+    [t('sum.total'), '', h(sums.reduce((n, x) => n + x.r.minutes, 0)), h(sums.reduce((n, x) => n + x.r.regular, 0)), h(sums.reduce((n, x) => n + x.r.overtime, 0)), '', '', Math.round(sums.reduce((n, x) => n + x.r.pay, 0) * 100) / 100, Math.round(sums.reduce((n, x) => n + x.r.paid, 0) * 100) / 100, Math.round(sums.reduce((n, x) => n + x.r.remaining, 0) * 100) / 100],
   ]
   const ws = XLSX.utils.aoa_to_sheet(summary)
-  ws['!cols'] = [{ wch: 24 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 14 }]
+  ws['!cols'] = [{ wch: 24 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 16 }]
   XLSX.utils.book_append_sheet(wb, ws, sheetName(t('x.summary'), used))
 
   for (const { e, r } of sums) {
@@ -133,16 +143,17 @@ export async function exportExcel(emps: Employee[], state: State, p: Period) {
       [e.name, ...(e.phone ? [e.phone] : [])],
       periodRow,
       [],
-      [t('x.date'), t('x.times'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), `${t('sum.pay')} (${s.currency})`],
+      [t('x.date'), t('x.times'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), `${t('sum.pay')} (${s.currency})`, t('sum.paid')],
       ...r.days.map((d) => [
         d.date,
         timesOf(d, f),
-        h(d.minutes), h(d.regular), h(d.overtime), d.pay,
+        h(d.minutes), h(d.regular), h(d.overtime), d.pay, d.paid ? t('sum.paid') : t('pay.unpaid'),
       ]),
-      [t('sum.total'), '', h(r.minutes), h(r.regular), h(r.overtime), r.pay],
+      [t('sum.total'), '', h(r.minutes), h(r.regular), h(r.overtime), r.pay, `${t('sum.paid')}: ${f.money(r.paid)}`],
+      [`${t('sum.remaining')} (${s.currency})`, '', '', '', '', r.remaining],
     ]
     const sh = XLSX.utils.aoa_to_sheet(rows)
-    sh['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 12 }]
+    sh['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 12 }, { wch: 10 }]
     XLSX.utils.book_append_sheet(wb, sh, sheetName(e.name, used))
   }
 
@@ -156,16 +167,18 @@ export async function shareText(emps: Employee[], state: State, p: Period) {
   const lines = [`${t('app.name')}: ${f.date(p.from)} - ${f.date(p.to)}`, '']
   let total = 0
   for (const e of emps) {
-    const r = summarize(e, state.entries, state.settings, p.from, p.to)
+    const r = summarize(e, state.entries, state.settings, p.from, p.to, Date.now(), state.paid)
     total += r.pay
     lines.push(`${e.name}`)
     lines.push(`  ${t('sum.hours')}: ${f.hm(r.minutes)}  ${t('sum.overtime')}: ${f.hm(r.overtime)}`)
     if (emps.length === 1) {
       for (const d of r.days) {
-        lines.push(`  ${f.day(d.date)}: ${timesOf(d, f)} = ${f.hm(d.minutes)}`)
+        const mark = d.paid ? ` (${t('sum.paid')})` : ` (${t('pay.unpaid')})`
+        lines.push(`  ${f.day(d.date)}: ${timesOf(d, f)} = ${f.hm(d.minutes)}${mark}`)
       }
     }
-    lines.push(`  ${t('sum.pay')}: ${f.money(r.pay)}`, '')
+    lines.push(`  ${t('sum.pay')}: ${f.money(r.pay)}`)
+    lines.push(`  ${t('sum.paid')}: ${f.money(r.paid)}  ${t('sum.remaining')}: ${f.money(r.remaining)}`, '')
   }
   if (emps.length > 1) lines.push(`${t('sum.total')}: ${f.money(total)}`)
   const text = lines.join('\n').trim()

@@ -104,9 +104,10 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
   const [day, setDay] = useState<string | null>(null)
   const r = summarize(emp, entries, settings, period.period.from, period.period.to, Date.now(), paid)
 
-  // settling a day is money leaving the till, so it asks first; un-marking is free to undo
+  // both ways change what the books say, so both ask first
   const togglePaid = (date: string, on: boolean) => {
-    if (on && !confirm(t('pay.confirm', { date: f.day(date) }))) return
+    const question = on ? t('pay.confirm', { date: f.day(date) }) : t('pay.confirmUnpaid', { date: f.day(date) })
+    if (!confirm(question)) return
     markPaid(emp.id, date, on)
   }
 
