@@ -1,0 +1,58 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { useFmt } from './i18n'
+
+/** One short message at a time, with an optional Undo. */
+type Toast = { id: number; message: string; undo?: () => void }
+
+const SHOW_MS = 6000
+let current: Toast | null = null
+let timer = 0
+const subs = new Set<() => void>()
+const emit = () => subs.forEach((f) => f())
+
+export function showToast(message: string, undo?: () => void) {
+  clearTimeout(timer)
+  current = { id: Date.now(), message, undo }
+  emit()
+  timer = window.setTimeout(hideToast, SHOW_MS)
+}
+
+export function hideToast() {
+  clearTimeout(timer)
+  current = null
+  emit()
+}
+
+/**
+ * An open sheet is a modal dialog: everything outside it is inert, even if painted above it.
+ * So while a sheet is open the toast renders inside it, pinned to its bottom; otherwise it floats
+ * above the tab bar. It moves when a sheet closes.
+ */
+export function ToastHost() {
+  const toast = useSyncExternalStore((cb) => (subs.add(cb), () => subs.delete(cb)), () => current)
+  const { t } = useFmt()
+  const [, rerender] = useState(0)
+  useEffect(() => {
+    const onClose = () => rerender((n) => n + 1)
+    document.addEventListener('close', onClose, true) // dialog close events don't bubble
+    return () => document.removeEventListener('close', onClose, true)
+  }, [])
+
+  if (!toast) return null
+  // direct children only: closed sheets nested inside an open one (its pickers) must not match
+  const sheet = [...document.querySelectorAll('dialog[open] > .sheet-body')].at(-1)
+  return createPortal(
+    <div className={`toast-host${sheet ? ' in-sheet' : ''}`} role="status" aria-live="polite">
+      <div className="toast" key={toast.id}>
+        <span>{toast.message}</span>
+        {toast.undo && (
+          <button type="button" className="toast-undo" onClick={() => { toast.undo!(); hideToast() }}>
+            {t('common.undo')}
+          </button>
+        )}
+      </div>
+    </div>,
+    sheet ?? document.body,
+  )
+}

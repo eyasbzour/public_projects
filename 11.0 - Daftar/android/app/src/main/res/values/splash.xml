@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base green of tools/icon/icon.html; both splash paths read this one value. -->
+    <color name="splash_background">#00572D</color>
+</resources>

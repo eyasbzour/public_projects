@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ar"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&display=block">
+<style>
+  /* Daftar's icon: the word دَفْـتَر in Amiri (the same face as Harf OCR's حرف) on the app's green,
+     over the faint ruled lines and margin rule of a ledger page. tools/icon/render.mjs renders
+     it per mode, chosen by the URL hash:
+       #icon        rounded square (legacy launcher icon, README)
+       #round       circle (legacy round launcher icon)
+       #background  full-bleed page, no word (adaptive icon background layer)
+       #foreground  word only, inside the adaptive icon safe zone
+       #wordmark    the word alone filling the frame, no shadow (in-app mask, tinted by CSS)
+     The word is drawn on a canvas and centred on its measured ink (letters and harakat), not on
+     the font's line box, which carries extra room for marks and would sit it off-centre. */
+  html, body { margin: 0; width: 100vw; height: 100vh; background: transparent; overflow: hidden; }
+  .page {
+    position: absolute; inset: 0; overflow: hidden;
+    background:
+      radial-gradient(110% 85% at 18% 0%, oklch(0.57 0.13 152) 0%, transparent 62%),
+      oklch(0.40 0.105 155);
+  }
+  .page::before { /* ruled lines */
+    content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(to bottom, transparent 0 10.4vmin, oklch(0.98 0.01 150 / 0.10) 10.4vmin 11.1vmin);
+    background-position: 0 3.4vmin;
+  }
+  .page::after { /* margin rule, on the right as in an Arabic ledger */
+    content: ""; position: absolute; top: 0; bottom: 0; right: 15%; width: 1vmin;
+    background: oklch(0.84 0.12 78 / 0.6);
+  }
+  canvas { position: absolute; inset: 0; }
+
+  body.icon .page { border-radius: 22%; }
+  body.round .page { border-radius: 50%; }
+  /* launchers crop the adaptive layers to the middle 72 of 108 units (16.7% each side), so the rule moves in */
+  body.background .page::after { right: 26%; }
+  body.foreground .page { display: none; }
+  body.wordmark .page { display: none; }
+</style></head>
+<body>
+  <div class="page"></div>
+  <canvas></canvas>
+  <script>
+    const WORD = 'دَفْتَر' // daftar: fatha on د, sukun on ف, fatha on ت (used for the font check)
+    // drawn in two pieces, right to left: د never joins the next letter and Amiri leaves a wide gap
+    // after it, so it is set closer by hand; a kashida (ـ) stretches the join from ف to ت
+    const PIECES = ['دَ', 'فْـتَر']
+    const GAP = 0.05 // between the pieces' ink, as a share of the font size
+    const FONT = 'Amiri'
+    const mode = location.hash.slice(1) || 'icon'
+    document.body.className = mode
+
+    // ink width as a share of the shorter side
+    const WIDTH = { icon: 0.6, round: 0.56, foreground: 0.44 }
+    // adaptive icons keep a 66-unit circle of 108 always visible: radius 0.305 of the side
+    const SAFE_RADIUS = 0.29
+
+    /** Bounding box of the drawn pixels on a canvas. */
+    function inkBox(ctx, w, h) {
+      const data = ctx.getImageData(0, 0, w, h).data
+      let x0 = w, y0 = h, x1 = -1, y1 = -1
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 8) {
+          if (x < x0) x0 = x
+          if (x > x1) x1 = x
+          if (y < y0) y0 = y
+          if (y > y1) y1 = y
+        }
+      }
+      return { x0, y0, x1, y1, w: x1 - x0 + 1, h: y1 - y0 + 1 }
+    }
+
+    async function draw() {
+      await document.fonts.load(`700 100px ${FONT}`, WORD)
+      const W = innerWidth, H = innerHeight, side = Math.min(W, H)
+      const canvas = document.querySelector('canvas')
+      canvas.width = W
+      canvas.height = H
+      if (mode === 'background') return done({})
+
+      // measure each piece's ink at a reference size, drawn from a known origin
+      const ref = 200, probe = document.createElement('canvas')
+      probe.width = ref * 8
+      probe.height = ref * 3
+      const p = probe.getContext('2d')
+      const ox = probe.width / 2, oy = ref * 2
+      const boxes = PIECES.map((text) => {
+        p.clearRect(0, 0, probe.width, probe.height)
+        p.font = `700 ${ref}px ${FONT}`
+        p.direction = 'rtl'
+        p.textAlign = 'center'
+        p.textBaseline = 'alphabetic'
+        p.fillStyle = '#000'
+        p.fillText(text, ox, oy)
+        return { text, ...inkBox(p, probe.width, probe.height) }
+      })
+      // lay them out right to left with GAP between inks; dx moves each piece from the origin
+      let cursor = 0
+      const placed = boxes.map((b) => {
+        const dx = cursor - b.x1
+        cursor -= b.w + GAP * ref
+        return { ...b, dx }
+      })
+      const x0 = Math.min(...placed.map((b) => b.x0 + b.dx)), x1 = Math.max(...placed.map((b) => b.x1 + b.dx))
+      const y0 = Math.min(...boxes.map((b) => b.y0)), y1 = Math.max(...boxes.map((b) => b.y1))
+      const b = { w: x1 - x0 + 1, h: y1 - y0 + 1 }
+
+      let scale = mode === 'wordmark' ? Math.min((0.98 * W) / b.w, (0.98 * H) / b.h) : (WIDTH[mode] * side) / b.w
+      if (mode === 'foreground') {
+        const halfDiag = (s) => Math.hypot((b.w * s) / 2, (b.h * s) / 2) / side
+        while (halfDiag(scale) > SAFE_RADIUS) scale *= 0.98
+      }
+      // shift so the whole ink box's centre lands on the canvas centre
+      const inkCx = (x0 + x1 + 1) / 2, inkCy = (y0 + y1 + 1) / 2
+
+      const ctx = canvas.getContext('2d')
+      ctx.font = `700 ${ref * scale}px ${FONT}`
+      ctx.direction = 'rtl'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'alphabetic'
+      ctx.fillStyle = 'oklch(0.975 0.01 150)'
+      if (mode !== 'wordmark') {
+        ctx.shadowColor = 'oklch(0.22 0.06 155 / 0.45)'
+        ctx.shadowBlur = side * 0.035
+        ctx.shadowOffsetY = side * 0.014
+      }
+      for (const piece of placed) {
+        ctx.fillText(piece.text, W / 2 + (ox + piece.dx - inkCx) * scale, H / 2 + (oy - inkCy) * scale)
+      }
+      done({ ink: { w: b.w * scale / side, h: b.h * scale / side } })
+    }
+    function done(info) {
+      document.body.dataset.info = JSON.stringify(info)
+      document.body.dataset.ready = '1'
+    }
+    draw()
+  </script>
+</body></html>
