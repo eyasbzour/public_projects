@@ -4,7 +4,7 @@ import { useFmt } from '../i18n'
 import { rateOf, summarize } from '../pay'
 import type { Period } from '../export'
 import { deleteEmployee, getState, isoDate, markPaid, matchesSearch, parseNum, saveEmployee, sortByName, useStore, type Employee } from '../store'
-import { Empty, Field, PeriodPicker, SearchField, Sheet, useNow, usePeriod } from '../ui'
+import { ConfirmSheet, Empty, Field, PeriodPicker, SearchField, Sheet, useNow, usePeriod } from '../ui'
 import { DaySheet } from './Day'
 
 export function Employees({ openId, setOpenId }: { openId: string | null; setOpenId: (id: string | null) => void }) {
@@ -102,14 +102,10 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
   const period = usePeriod()
   const [editing, setEditing] = useState(false)
   const [day, setDay] = useState<string | null>(null)
+  const [ask, setAsk] = useState<{ date: string; on: boolean } | null>(null)
   const r = summarize(emp, entries, settings, period.period.from, period.period.to, Date.now(), paid)
 
   // both ways change what the books say, so both ask first
-  const togglePaid = (date: string, on: boolean) => {
-    const question = on ? t('pay.confirm', { date: f.day(date) }) : t('pay.confirmUnpaid', { date: f.day(date) })
-    if (!confirm(question)) return
-    markPaid(emp.id, date, on)
-  }
 
   return (
     <>
@@ -157,7 +153,7 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
                 className={`day-paid${d.paid ? ' is-paid' : ''}`}
                 aria-pressed={d.paid}
                 aria-label={d.paid ? t('pay.markUnpaid') : t('pay.markPaid')}
-                onClick={() => togglePaid(d.date, !d.paid)}
+                onClick={() => setAsk({ date: d.date, on: !d.paid })}
               >
                 <CheckIcon size={20} weight={d.paid ? 'bold' : 'regular'} />
               </button>
@@ -168,6 +164,14 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
 
       <EmployeeForm open={editing} emp={emp} onClose={() => setEditing(false)} onDeleted={onBack} />
       <DaySheet date={day} empId={emp.id} onClose={() => setDay(null)} />
+      <ConfirmSheet
+        open={!!ask}
+        title={ask?.on ? t('pay.markPaid') : t('pay.markUnpaid')}
+        message={ask ? t(ask.on ? 'pay.confirm' : 'pay.confirmUnpaid', { date: f.day(ask.date) }) : ''}
+        confirmLabel={ask?.on ? t('pay.markPaid') : t('pay.markUnpaid')}
+        onConfirm={() => ask && markPaid(emp.id, ask.date, ask.on)}
+        onClose={() => setAsk(null)}
+      />
     </>
   )
 }
@@ -283,6 +287,7 @@ function EmployeeFormBody({ emp, onClose, onCreated, onDeleted }: { emp?: Employ
   const [rate, setRate] = useState(emp?.rate?.toString() ?? '')
   const [error, setError] = useState('')
   const [rateError, setRateError] = useState('')
+  const [askingDelete, setAskingDelete] = useState(false)
 
   const submit = () => {
     if (!name.trim()) return setError(t('emp.nameRequired'))
@@ -294,7 +299,10 @@ function EmployeeFormBody({ emp, onClose, onCreated, onDeleted }: { emp?: Employ
   }
 
   const remove = () => {
-    if (!emp || !confirm(t('emp.deleteConfirm', { name: emp.name }))) return
+    if (emp) setAskingDelete(true)
+  }
+  const reallyDelete = () => {
+    if (!emp) return
     deleteEmployee(emp.id)
     onClose()
     onDeleted?.()
@@ -323,6 +331,14 @@ function EmployeeFormBody({ emp, onClose, onCreated, onDeleted }: { emp?: Employ
         <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
         <button type="submit" className="btn btn-primary">{t('common.save')}</button>
       </div>
+      <ConfirmSheet
+        open={askingDelete}
+        title={t('emp.delete')}
+        message={t('emp.deleteConfirm', { name: emp?.name ?? '' })}
+        confirmLabel={t('emp.delete')}
+        onConfirm={reallyDelete}
+        onClose={() => setAskingDelete(false)}
+      />
     </form>
   )
 }

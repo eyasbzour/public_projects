@@ -162,6 +162,33 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
   )
 }
 
+/**
+ * A yes/no question in a sheet. The phone's WebView does not show the browser's own confirm()
+ * window, so anything that must ask before it acts asks here.
+ */
+export function ConfirmSheet({ open, title, message, confirmLabel, onConfirm, onClose }: {
+  open: boolean
+  title: string
+  message: string
+  confirmLabel: string
+  onConfirm: () => void
+  onClose: () => void
+}) {
+  const { t } = useFmt()
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      <div className="stack">
+        <p>{message}</p>
+        <div className="actions">
+          <span className="spacer" />
+          <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => { onConfirm(); onClose() }}>{confirmLabel}</button>
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
     <label className="field">
