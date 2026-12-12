@@ -1,24 +1,23 @@
 import { useRef, useState } from 'react'
 import { CalendarBlankIcon } from '@phosphor-icons/react'
-import { useFmt } from './i18n'
-import { isoDate, parseDate } from './store'
-import { Wheel } from './TimeField'
-import { Sheet } from './ui'
-
+import { useFmt } from '../../lib/i18n'
+import { isoDate, parseDate } from '../../lib/dates'
+import { NoteLine, Wheel, type PickNote } from './TimeField'
+import { Sheet } from '../Sheet'
 const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1))
 const daysIn = (y: number, m: number) => new Date(y, m + 1, 0).getDate()
 
 /**
  * A date as a field-like button opening a sheet with day, month and year wheels: the same as
  * the time picker, so it looks and works the same in the app and in any browser (Safari draws
- * its own date input its own way). `min` and `max` are kept on Done.
+ * its own date input its own way).
  */
-export function DateField({ value, onChange, title, min, max }: {
+export function DateField({ value, onChange, title, note }: {
   value: string
   onChange: (iso: string) => void
   title: string
-  min?: string
-  max?: string
+  /** says something about the date on the wheels as they turn */
+  note?: (iso: string) => PickNote | undefined
 }) {
   const f = useFmt()
   const { t } = f
@@ -47,10 +46,7 @@ export function DateField({ value, onChange, title, min, max }: {
   const build = (dd: number, mm: number, yy: number) => isoDate(new Date(first + yy, mm, Math.min(dd + 1, daysIn(first + yy, mm))))
   const shown = build(d, m, y)
   const done = () => {
-    let iso = build(readD.current?.() ?? d, readM.current?.() ?? m, readY.current?.() ?? y)
-    if (min && iso < min) iso = min
-    if (max && iso > max) iso = max
-    onChange(iso)
+    onChange(build(readD.current?.() ?? d, readM.current?.() ?? m, readY.current?.() ?? y))
     setOpen(false)
   }
   const today = () => {
@@ -69,6 +65,7 @@ export function DateField({ value, onChange, title, min, max }: {
       <Sheet open={open} onClose={() => setOpen(false)} title={title}>
         <div className="time-sheet">
           <p className="time-readout date-readout" aria-live="polite">{f.date(shown)}</p>
+          {note && <NoteLine note={note(shown)} />}
           {/* in reading order: day, month, year (from the right in Arabic) */}
           <div className="wheels date-wheels" dir={f.dir}>
             <Wheel items={DAYS} value={d} onChange={setD} label={t('date.day')} readRef={readD} />

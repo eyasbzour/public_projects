@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ClockIcon } from '@phosphor-icons/react'
-import { useFmt } from './i18n'
-import { nowHM, useStore } from './store'
-import { Sheet } from './ui'
-
+import { useFmt } from '../../lib/i18n'
+import { nowHM } from '../../lib/dates'
+import { useStore } from '../../lib/store'
+import { Sheet } from '../Sheet'
 const ITEM = 44 // px per wheel row; the wheel shows 5 rows with the chosen one in the middle
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /**
- * A scroll-snapping column of choices. Scrolling or tapping a row picks it. `readRef` gives the row
+ * A scroll-snapping column of choices. Scrolling (row by row, as it moves) or tapping a row picks it. `readRef` gives the row
  * it shows right now, for a Done tapped while the wheel is still coming to rest.
  */
 export function Wheel({ items, value, onChange, label, readRef }: {
@@ -20,17 +20,28 @@ export function Wheel({ items, value, onChange, label, readRef }: {
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const settle = useRef(0)
-  const aim = useRef<number | null>(null) // where the wheel is being moved to (Now), not by a finger
+  const aim = useRef<number | null>(null) // where the wheel is being moved to (Now, a tapped row), not by a finger
+  const told = useRef<number | null>(null) // the row last passed on from scrolling
   const count = items.length
   const row = () => Math.min(count - 1, Math.max(0, Math.round((ref.current?.scrollTop ?? value * ITEM) / ITEM)))
   useEffect(() => () => clearTimeout(settle.current), []) // the sheet closed mid-settle
 
-  // land on the value when the sheet opens, and follow changes made elsewhere (Now)
-  useEffect(() => {
+  const tell = (i: number) => {
+    if (i === (told.current ?? value)) return
+    told.current = i
+    onChange(i)
+  }
+
+  // Land on the value when the sheet opens, and follow changes made elsewhere (Now). A value this
+  // wheel just passed on is not one: a fast flick is rows further by now, and going back to it
+  // would fight the finger. A layout effect, so no scroll comes between the render and this check.
+  useLayoutEffect(() => {
+    if (told.current === value) return
+    told.current = null
+    aim.current = value
     const el = ref.current!
     const id = requestAnimationFrame(() => {
-      if (row() === value) return
-      aim.current = value
+      if (row() === value) { aim.current = null; return }
       el.scrollTo({ top: value * ITEM, behavior: el.scrollTop ? 'smooth' : 'instant' })
     })
     return () => cancelAnimationFrame(id)
@@ -47,16 +58,19 @@ export function Wheel({ items, value, onChange, label, readRef }: {
   })
 
   const onScroll = () => {
+    // follow the finger: the readout and the bold row change as each row passes the band, not
+    // once a flick has finished coasting, which on Android takes about a second
+    if (aim.current == null) tell(row())
     clearTimeout(settle.current)
     settle.current = window.setTimeout(() => {
-      const i = row()
-      if (aim.current === i) aim.current = null
-      if (aim.current == null && i !== value) onChange(i)
+      // at rest: the row it shows is the choice, whatever it was being moved to
+      aim.current = null
+      tell(row())
     }, 90)
   }
 
   return (
-    <div className="wheel" ref={ref} onScroll={onScroll} role="listbox" aria-label={label} data-no-drag>
+    <div className="wheel" ref={ref} onScroll={onScroll} onPointerDown={() => { aim.current = null }} role="listbox" aria-label={label} data-no-drag>
       <div className="wheel-spacer" />
       {items.map((item, i) => (
         <button key={i} type="button" role="option" aria-selected={i === value} className="wheel-item num" onClick={() => onChange(i)}>
@@ -68,6 +82,12 @@ export function Wheel({ items, value, onChange, label, readRef }: {
   )
 }
 
+/** A line under a picker's readout about the choice on show: what it means, or (`warn`) what is wrong with it. */
+export type PickNote = { text: string; warn?: boolean }
+export function NoteLine({ note }: { note?: PickNote }) {
+  return <p className={note?.warn ? 'pick-note is-warn' : 'pick-note'} aria-live="polite">{note?.text}</p>
+}
+
 const HOURS_24 = Array.from({ length: 24 }, (_, i) => pad(i))
 const HOURS_12 = ['12', ...Array.from({ length: 11 }, (_, i) => String(i + 1))] // row i is hour i (row 0: 12)
 const MINUTES = Array.from({ length: 60 }, (_, i) => pad(i))
@@ -76,7 +96,7 @@ const MINUTES = Array.from({ length: 60 }, (_, i) => pad(i))
  * Time input as a field-like button opening a bottom sheet with hour and minute wheels, plus an
  * AM/PM wheel on a 12-hour clock. The value is "HH:MM" (24-hour) either way.
  */
-export function TimeField({ value, onChange, title, clearable = false, suggest, placeholder = '--:--' }: {
+export function TimeField({ value, onChange, title, clearable = false, suggest, placeholder = '--:--', note }: {
   value: string
   onChange: (hm: string) => void
   title: string
@@ -85,6 +105,8 @@ export function TimeField({ value, onChange, title, clearable = false, suggest, 
   suggest?: string
   /** what the field says while empty */
   placeholder?: string
+  /** says something about the time on the wheels as they turn */
+  note?: (hm: string) => PickNote | undefined
 }) {
   const f = useFmt()
   const { t } = f
@@ -126,6 +148,7 @@ export function TimeField({ value, onChange, title, clearable = false, suggest, 
       <Sheet open={open} onClose={() => setOpen(false)} title={title}>
         <div className="time-sheet">
           <p className="time-readout num" dir={f.dir} aria-live="polite">{f.time(`${pad(h)}:${pad(m)}`)}</p>
+          {note && <NoteLine note={note(`${pad(h)}:${pad(m)}`)} />}
           {/* hours and minutes stay in clock order; AM/PM sits where the readout shows it, before them in Arabic */}
           <div className={`wheels ltr${twelve ? ' is-12' : ''}${f.dir === 'rtl' ? ' half-first' : ''}`}>
             {twelve && f.dir === 'rtl' && half}

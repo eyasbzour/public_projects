@@ -1,4 +1,4 @@
-import type { Employee, Entry, Payment, State, Tombstone } from './store'
+import type { Employee, Entry, Payment, State, Tombstone } from './types'
 
 /**
  * A backup is the whole notebook in one JSON file: settings, people, every entry and paid mark.
@@ -25,7 +25,7 @@ const opt = (v: unknown, check: (v: unknown) => boolean) => v === undefined || c
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^\d{2}:\d{2}$/
 
-const isEmployee = (e: Employee) => str(e?.id) && str(e.name) && opt(e.phone, str) && opt(e.rate, num) && opt(e.updatedAt, str)
+const isEmployee = (e: Employee) => str(e?.id) && str(e.name) && opt(e.phone, str) && opt(e.rate, num) && opt(e.dayRate, num) && opt(e.updatedAt, str)
 const isEntry = (e: Entry) =>
   str(e?.id) && str(e.empId) && DATE.test(e.date) &&
   opt(e.start, (v) => str(v) && TIME.test(v as string)) && opt(e.end, (v) => str(v) && TIME.test(v as string)) &&

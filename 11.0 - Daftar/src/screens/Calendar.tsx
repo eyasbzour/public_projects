@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 import { CaretLeftIcon, CaretRightIcon, CheckIcon } from '@phosphor-icons/react'
-import { useFmt } from '../i18n'
-import { entryMinutes, summarize } from '../pay'
-import { isoDate, useStore } from '../store'
-import { EmployeePicker } from '../EmployeePicker'
-import { useNow } from '../ui'
+import { useFmt } from '../lib/i18n'
+import { entryMinutes, summarize } from '../lib/pay'
+import { isoDate } from '../lib/dates'
+import { useStore } from '../lib/store'
+import { EmployeePicker } from '../components/pickers/EmployeePicker'
+import { useNow } from '../components/hooks'
 import { DaySheet } from './Day'
 
 export function Calendar() {

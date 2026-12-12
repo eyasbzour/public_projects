@@ -55,3 +55,21 @@ test('paid days keep the amount they were paid at, and a later change shows', ()
   assert.equal(r.paid, 80 + 80 + 40)
   assert.equal(r.remaining, 15 + 20 + 20)
 })
+
+test('day pay: a day wage for the working day, a fixed amount per extra hour, shorter days in part or in full', () => {
+  const s = { dayHours: 8.5, rate: 20, otMult: 1.5, payBy: 'day', dayRate: 85, extraRate: 10, shortDay: 'part', currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const
+  const now = new Date(2026, 11, 10, 12, 0).getTime()
+  const entries = [
+    { id: '1', empId: 'a', date: '2026-12-01', hours: 8.5 }, // a full day: 85
+    { id: '2', empId: 'a', date: '2026-12-02', hours: 10 }, // a full day and 1.5 extra hours: 85 + 15
+    { id: '3', empId: 'a', date: '2026-12-03', hours: 4.25 }, // half a day: 42.5, or 85 in full
+    { id: '4', empId: 'a', date: '2026-12-04', start: '09:00' }, // forgotten clock-out: no pay either way
+  ]
+  const part = summarize({ id: 'a', name: 'Rami' }, entries, s, '2026-12-01', '2026-12-31', [], now)
+  assert.deepEqual(part.days.map((d) => d.pay), [85, 100, 42.5, 0])
+  assert.deepEqual([part.rate, part.extra], [85, 10])
+  const full = summarize({ id: 'a', name: 'Rami', rate: 50, dayRate: 90 }, entries, { ...s, shortDay: 'full' }, '2026-12-01', '2026-12-31', [], now)
+  assert.deepEqual(full.days.map((d) => d.pay), [90, 105, 90, 0]) // own day wage; the own hourly rate is not used
+  const wholeHours = summarize({ id: 'a', name: 'Rami' }, entries, { ...s, partHour: 'full' }, '2026-12-01', '2026-12-31', [], now)
+  assert.equal(wholeHours.days[1].pay, 85 + 2 * 10) // 1.5 extra hours: the started second hour pays in full
+})

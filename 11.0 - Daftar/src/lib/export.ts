@@ -3,9 +3,9 @@ import { Capacitor } from '@capacitor/core'
 import { Share } from '@capacitor/share'
 import { shareFile } from './files'
 import { formatters, type Fmt } from './i18n'
-import { summarize, type DayRow } from './pay'
+import { perKey, summarize, type DayRow } from './pay'
 import { drawPages, pagesToPdf, type Section } from './pdf'
-import type { Employee, State } from './store'
+import type { Employee, State } from './types'
 
 export type Period = { from: string; to: string }
 
@@ -43,7 +43,7 @@ export async function exportCsv(emps: Employee[], state: State, p: Period) {
     const str = String(v)
     return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
   }
-  const rows: (string | number)[][] = [[t('x.employee'), t('x.date'), t('x.times'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), t('sum.rate'), `${t('sum.pay')} (${s.currency})`, t('sum.paid')]]
+  const rows: (string | number)[][] = [[t('x.employee'), t('x.date'), t('x.times'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), t(s.payBy === 'day' ? 'sum.dayRate' : 'sum.rate'), `${t('sum.pay')} (${s.currency})`, t('sum.paid')]]
   for (const e of emps) {
     const r = summarize(e, state.entries, s, p.from, p.to, state.paid)
     for (const d of r.days) rows.push([e.name, d.date, timesOf(d, f), h(d.minutes), h(d.regular), h(d.overtime), r.rate, d.pay, paidLabel(d, f)])
@@ -91,7 +91,7 @@ export async function exportPdf(emps: Employee[], state: State, p: Period) {
     if (!r.days.length && emps.length > 1) continue // nobody needs an empty table per person
     sections.push({
       title: e.name,
-      subtitle: `${t('emp.perHour', { rate: f.money(r.rate) })}${e.phone ? `   ${e.phone}` : ''}`,
+      subtitle: `${t(perKey(s), { rate: f.money(r.rate) })}${e.phone ? `   ${e.phone}` : ''}`,
       table: {
         columns: [
           { label: t('x.date'), width: 0.18, align: 'start' },
@@ -128,8 +128,8 @@ export async function exportExcel(emps: Employee[], state: State, p: Period) {
   const summary = [
     periodRow,
     [],
-    [t('x.employee'), t('sum.days'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), t('sum.rate'), t('sum.otRate'), `${t('sum.pay')} (${s.currency})`, `${t('sum.paid')} (${s.currency})`, `${t('sum.remaining')} (${s.currency})`],
-    ...sums.map(({ e, r }) => [e.name, r.days.length, h(r.minutes), h(r.regular), h(r.overtime), r.rate, r.rate * s.otMult, r.pay, r.paid, r.remaining]),
+    [t('x.employee'), t('sum.days'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), ...(s.payBy === 'day' ? [t('sum.dayRate'), t('sum.extraRate')] : [t('sum.rate'), t('sum.otRate')]), `${t('sum.pay')} (${s.currency})`, `${t('sum.paid')} (${s.currency})`, `${t('sum.remaining')} (${s.currency})`],
+    ...sums.map(({ e, r }) => [e.name, r.days.length, h(r.minutes), h(r.regular), h(r.overtime), r.rate, r.extra, r.pay, r.paid, r.remaining]),
     [t('sum.total'), '', h(sums.reduce((n, x) => n + x.r.minutes, 0)), h(sums.reduce((n, x) => n + x.r.regular, 0)), h(sums.reduce((n, x) => n + x.r.overtime, 0)), '', '', Math.round(sums.reduce((n, x) => n + x.r.pay, 0) * 100) / 100, Math.round(sums.reduce((n, x) => n + x.r.paid, 0) * 100) / 100, Math.round(sums.reduce((n, x) => n + x.r.remaining, 0) * 100) / 100],
   ]
   const ws = XLSX.utils.aoa_to_sheet(summary)

@@ -1,15 +1,18 @@
 import { useRef, useState } from 'react'
 import { DownloadSimpleIcon, UploadSimpleIcon } from '@phosphor-icons/react'
 import { Capacitor } from '@capacitor/core'
-import { CURRENCIES, useFmt } from '../i18n'
-import { addHours, getState, isoDate, parseNum, saveSettings, useStore, type Lang, type Theme } from '../store'
-import { Field, Segmented, UpdateAction, updateError, updateHint } from '../ui'
-import { Picker } from '../Picker'
-import { TimeField } from '../TimeField'
-import { backupJson, backupName, readBackup } from '../backup'
+import { CURRENCIES, useFmt } from '../lib/i18n'
+import { addHours, isoDate } from '../lib/dates'
+import { getState, parseNum, saveSettings, useStore } from '../lib/store'
+import { type Lang, type PayBy, type Theme } from '../lib/types'
+import { Field, Segmented } from '../components/ui'
+import { UpdateAction, updateError, updateHint } from '../components/UpdateAction'
+import { Picker } from '../components/pickers/Picker'
+import { TimeField } from '../components/pickers/TimeField'
+import { backupJson, backupName, readBackup } from '../lib/backup'
 import { RestoreSheet, type Backup } from './Restore'
-import { shareFile, textToBase64 } from '../files'
-import { APP_VERSION, checkForUpdate, DEVELOPER_HANDLE, DEVELOPER_PHONE, DEVELOPER_URL, useUpdate } from '../update'
+import { shareFile, textToBase64 } from '../lib/files'
+import { APP_VERSION, checkForUpdate, DEVELOPER_HANDLE, DEVELOPER_PHONE, DEVELOPER_URL, useUpdate } from '../lib/update'
 
 /** Keeps the typed text locally and stores the number only once it parses. */
 function NumberInput({ value, onCommit, min = 0, max = Infinity, suffix }: { value: number; onCommit: (n: number) => void; min?: number; max?: number; suffix?: string }) {
@@ -73,6 +76,7 @@ export function Settings() {
   const f = useFmt()
   const { t } = f
   const weekday = new Intl.DateTimeFormat(f.locale, { weekday: 'long' })
+  const byDay = settings.payBy === 'day'
   const dayName = (d: number) => weekday.format(new Date(2026, 0, 4 + d)) // 4 Jan 2026 is a Sunday
 
   return (
@@ -81,7 +85,41 @@ export function Settings() {
 
       <section className="group">
         <h2 className="group-title">{t('set.pay')}</h2>
-        <Field label={t('set.dayHours')} hint={t('set.dayHoursHint')}>
+        <Field label={t('set.payBy')}>
+          <Segmented<PayBy> value={settings.payBy} onChange={(payBy) => saveSettings({ payBy })} options={[['hour', t('set.byHour')], ['day', t('set.byDay')]]} />
+        </Field>
+        {byDay ? (
+          <>
+            <Field label={t('set.dayRate')}>
+              <NumberInput key="dayRate" value={settings.dayRate} suffix={settings.currency} onCommit={(dayRate) => saveSettings({ dayRate })} />
+            </Field>
+            <Field
+              label={t('set.shortDay')}
+              hint={settings.shortDay === 'full' ? t('set.shortFullHint') : t('set.shortPartHint', { hours: f.hm(Math.round(settings.dayHours * 30)), amount: f.money(settings.dayRate / 2) })}
+            >
+              <Segmented value={settings.shortDay} onChange={(shortDay) => saveSettings({ shortDay })} options={[['part', t('set.shortPart')], ['full', t('set.shortFull')]]} />
+            </Field>
+            <Field label={t('set.extraRate')} hint={t('set.extraHint')}>
+              <NumberInput key="extraRate" value={settings.extraRate} suffix={settings.currency} onCommit={(extraRate) => saveSettings({ extraRate })} />
+            </Field>
+            <Field
+              label={t('set.partHour')}
+              hint={settings.partHour === 'full' ? t('set.partHourFullHint', { amount: f.money(settings.extraRate) }) : t('set.partHourPartHint', { amount: f.money(settings.extraRate / 2) })}
+            >
+              <Segmented value={settings.partHour} onChange={(partHour) => saveSettings({ partHour })} options={[['part', t('set.shortPart')], ['full', t('set.shortFull')]]} />
+            </Field>
+          </>
+        ) : (
+          <>
+            <Field label={t('set.rate')}>
+              <NumberInput key="rate" value={settings.rate} suffix={settings.currency} onCommit={(rate) => saveSettings({ rate })} />
+            </Field>
+            <Field label={t('set.otMult')} hint={t('set.otHint', { amount: f.money(settings.rate * settings.otMult) })}>
+              <NumberInput value={settings.otMult} min={1} max={10} suffix="×" onCommit={(otMult) => saveSettings({ otMult })} />
+            </Field>
+          </>
+        )}
+        <Field label={t('set.dayHours')} hint={t(byDay ? 'set.dayHoursHintDay' : 'set.dayHoursHint')}>
           <NumberInput value={settings.dayHours} min={0.5} max={24} suffix={t('unit.h')} onCommit={(dayHours) => saveSettings({ dayHours })} />
         </Field>
         <Field label={t('set.dayStart')} hint={t(settings.dayStart ? 'set.dayStartHint' : 'set.dayStartOff')}>
@@ -92,12 +130,6 @@ export function Settings() {
             <GraceInput minutes={settings.lateGrace} onCommit={(lateGrace) => saveSettings({ lateGrace })} />
           </Field>
         )}
-        <Field label={t('set.rate')}>
-          <NumberInput value={settings.rate} suffix={settings.currency} onCommit={(rate) => saveSettings({ rate })} />
-        </Field>
-        <Field label={t('set.otMult')} hint={t('set.otHint', { amount: f.money(settings.rate * settings.otMult) })}>
-          <NumberInput value={settings.otMult} min={1} max={10} suffix="×" onCommit={(otMult) => saveSettings({ otMult })} />
-        </Field>
         <Field label={t('set.currency')}>
           <Picker value={settings.currency} onChange={(currency) => saveSettings({ currency })} title={t('set.currency')} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
         </Field>
@@ -196,7 +228,6 @@ function BackupSection() {
     setPending(read)
     setAsking(true)
   }
-
 
   return (
     <section className="group">

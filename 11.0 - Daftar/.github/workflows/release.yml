@@ -1,0 +1,108 @@
+# Publishes a release when a version tag is pushed: `git tag v1.2.0 && git push origin v1.2.0`.
+# It builds the APK, signs it with the release key kept in the repository's secrets, and attaches
+# it to GitHub release v<version>; installed apps find it through the update check (src/lib/update.ts).
+# A tag that already has a release replaces it: move the tag (git push --force origin v1.2.0) to
+# publish a fixed build under the same version.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   DAFTAR_KEYSTORE_BASE64  the file ~/.daftar/daftar-release.jks, base64-encoded
+#   DAFTAR_STORE_PASSWORD   its store password
+#   DAFTAR_KEY_PASSWORD     the password of the "daftar" key inside it
+# Without them it publishes an APK signed elsewhere instead: daftar-<version>.apk from the
+# `prebuilt` branch, after checking its version matches the tag.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches package.json
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version. Bump the version, commit, then tag."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-37.0 build-tools;37.0.0
+
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.DAFTAR_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DAFTAR_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.DAFTAR_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "No signing secrets: publishing the prebuilt APK instead."
+            echo "mode=prebuilt" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "mode=build" >> "$GITHUB_OUTPUT"
+          mkdir -p "$HOME/.daftar"
+          echo "$KEYSTORE" | base64 --decode > "$HOME/.daftar/daftar-release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=daftar\nkeyPassword=%s\n' \
+            "$HOME/.daftar/daftar-release.jks" "$STORE_PASSWORD" "$KEY_PASSWORD" > "$HOME/.daftar/keystore.properties"
+
+      - run: npm ci
+      - run: npm test
+
+      # the same build `npm run apk` does on a desk: web build, Capacitor sync, signed assembleRelease
+      - if: steps.key.outputs.mode == 'build'
+        run: node scripts/release.mjs
+
+      - name: Prebuilt APK
+        if: steps.key.outputs.mode == 'prebuilt'
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          git fetch --depth=1 origin prebuilt
+          mkdir -p release
+          if ! git show "FETCH_HEAD:daftar-$v.apk" > "release/daftar-$v.apk"; then
+            echo "::error::No signing secrets and no daftar-$v.apk on the prebuilt branch."
+            exit 1
+          fi
+          badging=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "release/daftar-$v.apk" | head -1)
+          echo "$badging"
+          if ! echo "$badging" | grep -q "versionName='$v'"; then
+            echo "::error::The prebuilt APK is not version $v."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "release/daftar-$v.apk" | grep SHA-256
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="release/daftar-${GITHUB_REF_NAME#v}.apk"
+          # a moved tag replaces its release; the tag itself stays where it was just pushed
+          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
+          gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag --title "Daftar ${GITHUB_REF_NAME#v}" --notes "Daftar ${GITHUB_REF_NAME#v}"
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$HOME/.daftar"

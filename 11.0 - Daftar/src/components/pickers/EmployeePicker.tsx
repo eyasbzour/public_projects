@@ -1,5 +1,6 @@
-import { useFmt } from './i18n'
-import { matchesSearch, sortByName, type Employee } from './store'
+import { useFmt } from '../../lib/i18n'
+import { matchesSearch, sortByName } from '../../lib/names'
+import { type Employee } from '../../lib/types'
 import { Picker, type Option } from './Picker'
 
 /** Employee choice with search (name or phone). value '' means "all employees" when allowAll is set. */

@@ -1,45 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { entryMinutes, isLive } from './pay'
-
-export type Lang = 'en' | 'ar'
-export type Theme = 'system' | 'light' | 'dark'
-/** Employees list order: by name, by this month's pay (highest first), or by who worked last. */
-export type EmpSort = 'name' | 'pay' | 'recent'
-
-export type Settings = {
-  dayHours: number
-  rate: number
-  otMult: number
-  currency: string
-  lang: Lang
-  theme: Theme
-  weekStart: number // 0 = Sunday ... 6 = Saturday, as Date.getDay()
-  dayStart: string // "HH:MM" when work usually starts, or '' for no set start: time pickers open there, and later clock-ins show as late
-  lateGrace: number // minutes after dayStart before a clock-in counts as late
-  clock: 12 | 24 // how times are shown and picked; stored as "HH:MM" either way
-  empSort: EmpSort // the order of the Employees list
-}
-
-/** `updatedAt` (ISO time) is set on every save, so merging two phones can tell which version is newer. */
-export type Employee = { id: string; name: string; phone?: string; rate?: number; updatedAt?: string }
-
-/** One stretch of work. Either start+end (end missing = still clocked in) or a plain hours figure. */
-export type Entry = { id: string; empId: string; date: string; start?: string; end?: string; hours?: number; updatedAt?: string }
-
-/**
- * One day of one person's pay, settled. Kept apart from the entries, which stay editable.
- * `amount` is the day's pay when it was marked; marks from 1.1.5 to 1.1.7 have none.
- */
-export type Payment = { empId: string; date: string; at: string; amount?: number }
-
-/**
- * A note that something was deleted here (a person, an entry, or a day's paid mark, whose id is
- * "<empId> <date>"), so merging a backup from another phone deletes it there too instead of
- * bringing it back. Kept small: just what and when.
- */
-export type Tombstone = { kind: 'employee' | 'entry' | 'paid'; id: string; at: string }
-
-export type State = { settings: Settings; employees: Employee[]; entries: Entry[]; paid: Payment[]; deleted: Tombstone[] }
+import { isoDate, nowHM } from './dates'
+import type { Employee, Entry, Payment, Settings, State, Tombstone } from './types'
 
 const KEY = 'daftar.v1'
 
@@ -48,6 +10,11 @@ const defaults: State = {
     dayHours: 8,
     rate: 0,
     otMult: 1.5,
+    payBy: 'hour',
+    dayRate: 0,
+    extraRate: 0,
+    shortDay: 'part',
+    partHour: 'part',
     currency: 'ILS',
     lang: navigator.language.startsWith('ar') ? 'ar' : 'en',
     theme: 'system',
@@ -96,29 +63,8 @@ export function replaceState(next: Partial<State>): State {
   return before
 }
 
-/** Search by name, or by phone digits ignoring spaces and dashes. */
-export { matchesSearch } from './names'
-
 /** Strict number parse that also accepts a decimal comma. Empty or junk gives NaN. */
 export const parseNum = (s: string) => (s.trim() ? Number(s.trim().replace(',', '.')) : NaN)
-
-export { sortByName } from './names'
-
-/* ---------- dates ---------- */
-
-const pad = (n: number) => String(n).padStart(2, '0')
-export const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-export const nowHM = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
-/** "HH:MM" plus some hours, round the clock (22:00 + 8 = 06:00). */
-export const addHours = (hm: string, hours: number) => {
-  const [h, m] = hm.split(':').map(Number)
-  const t = (((h * 60 + m + Math.round(hours * 60)) % 1440) + 1440) % 1440
-  return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`
-}
-export const parseDate = (iso: string) => {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
 
 /* ---------- actions ---------- */
 

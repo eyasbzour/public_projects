@@ -1,4 +1,4 @@
-import type { Employee, Entry, Payment, State, Tombstone } from './store'
+import type { Employee, Entry, Payment, State, Tombstone } from './types'
 
 /**
  * Merging a backup into the phone's own data: everything the phone lacks is added, and wherever
@@ -102,7 +102,7 @@ export function mergeStates(mine: State, theirs: State, choices: Choices = {}, n
     if (m) {
       matched.add(m.id)
       map.set(t.id, m.id)
-      const differs = m.name !== t.name || (m.phone ?? '') !== (t.phone ?? '') || m.rate !== t.rate
+      const differs = m.name !== t.name || (m.phone ?? '') !== (t.phone ?? '') || m.rate !== t.rate || m.dayRate !== t.dayRate
       if (differs && ask({ id: `person:${m.id}`, kind: 'person', mine: m, theirs: t, newer: newer([m.updatedAt], [t.updatedAt]) }) === 'theirs') {
         const at = people.findIndex((e) => e.id === m!.id)
         people[at] = { ...t, id: m.id }

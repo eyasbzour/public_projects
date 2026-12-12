@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { useFmt } from './i18n'
+import { useFmt } from '../lib/i18n'
 
 /** One short message at a time, with an optional Undo. */
 type Toast = { id: number; message: string; undo?: () => void }

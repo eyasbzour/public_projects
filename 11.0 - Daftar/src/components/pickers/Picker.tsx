@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { CaretDownIcon, CheckIcon } from '@phosphor-icons/react'
-import { useFmt } from './i18n'
-import { SearchField, Sheet } from './ui'
-
+import { useFmt } from '../../lib/i18n'
+import { SearchField } from '../ui'
+import { Sheet } from '../Sheet'
 export type Option = { value: string; label: string }
 
 /**

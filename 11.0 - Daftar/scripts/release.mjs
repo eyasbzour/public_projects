@@ -1,6 +1,6 @@
 // Builds the signed release APK into release/daftar-<version>.apk.
 // With --publish it also creates GitHub release v<version> with the APK attached; installed
-// apps find it through the update check (src/update.ts).
+// apps find it through the update check (src/lib/update.ts).
 //
 //   npm run apk       build only
 //   npm run release   build and publish (bump "version" in package.json first)
