@@ -17,8 +17,8 @@ export function backupJson(state: State, version: string, now = new Date()) {
 export const backupName = (date: string) => `daftar-backup-${date}.json`
 
 /**
- * Automatic backups kept on the phone itself: timestamped so names sort newest first, which is
- * all the rotation needs to tell the latest from the rest.
+ * Automatic backups kept on the phone itself: timestamped so the rotation can parse the
+ * timestamp from the name and sort newest first, telling the latest from the rest.
  */
 export const autoBackupName = (now: Date) =>
   `daftar-auto-${isoDate(now).replaceAll('-', '')}-${nowHM(now).replace(':', '')}${String(now.getSeconds()).padStart(2, '0')}.json`

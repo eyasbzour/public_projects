@@ -25,7 +25,6 @@ export type UpdateState =
   | ({ status: 'downloading'; progress: number } & Release)
 
 let state: UpdateState = { status: 'idle' }
-let dismissed = false
 let lastCheck = 0
 const subs = new Set<() => void>()
 const set = (s: UpdateState) => {
@@ -72,9 +71,27 @@ export function checkIfStale() {
   if (Date.now() - lastCheck > 6 * 3600_000) void checkForUpdate({ quiet: true })
 }
 
-export const isDismissed = () => dismissed
-export function dismissUpdate() {
-  dismissed = true
+// The version whose update banner was dismissed. Device-local UI preference like PeriodPicker's
+// key: kept on this phone only, so it must NOT travel in backups.
+export const UPDATE_DISMISSED_KEY = 'daftar.updateDismissed'
+
+// In-memory copy set by dismissUpdate: authoritative for this session (so dismissal holds
+// even when the storage write fails, private mode etc.), while storage is the cold-start
+// source that makes it survive restarts.
+let dismissedInMemory: string | null = null
+
+function readDismissedVersion(): string | null {
+  if (dismissedInMemory !== null) return dismissedInMemory
+  try { return localStorage.getItem(UPDATE_DISMISSED_KEY) } catch { return null }
+}
+
+export function isDismissed(version: string) {
+  return version !== '' && readDismissedVersion() === version
+}
+
+export function dismissUpdate(version: string) {
+  dismissedInMemory = version
+  try { localStorage.setItem(UPDATE_DISMISSED_KEY, version) } catch { /* storage unavailable: in-memory mirror above still dismisses for this session */ }
   set({ ...state })
 }
 

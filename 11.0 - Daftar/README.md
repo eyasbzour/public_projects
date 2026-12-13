@@ -29,7 +29,7 @@ Marking a day paid records that day's pay at that moment. If hours on a paid day
 
 ## Build
 
-You need Node 20 or later, JDK 21, and the Android SDK with platform 37. Point `JAVA_HOME` at the JDK and `ANDROID_HOME` at the SDK, either in your environment or in the terminal before you build:
+You need Node 22 or later, JDK 21, and the Android SDK with platform 37. Point `JAVA_HOME` at the JDK and `ANDROID_HOME` at the SDK, either in your environment or in the terminal before you build:
 
 ```
 set JAVA_HOME=%USERPROFILE%\android-tools\jdk

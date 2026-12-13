@@ -68,14 +68,12 @@ export default function App() {
   // shifts that ran past the auto-close cap close at the cap when the app opens or returns;
   // the same moments keep an automatic backup on the phone when the last one is a day old
   useEffect(() => {
-    void applyPendingClosures().then(() => applyAutoClockOut(getState().settings.autoOutHrs))
-    void maybeAutoBackup(getState(), APP_VERSION)
+    void applyPendingClosures().then(() => { applyAutoClockOut(getState().settings.autoOutHrs); void maybeAutoBackup(getState(), APP_VERSION) })
   }, [])
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
     const sub = CapApp.addListener('resume', () => {
-      void applyPendingClosures().then(() => applyAutoClockOut(getState().settings.autoOutHrs))
-      void maybeAutoBackup(getState(), APP_VERSION)
+      void applyPendingClosures().then(() => { applyAutoClockOut(getState().settings.autoOutHrs); void maybeAutoBackup(getState(), APP_VERSION) })
     })
     return () => void sub.then((s) => s.remove())
   }, [])
@@ -88,7 +86,7 @@ export default function App() {
   // and the home-screen widget's picture of who is on the clock
   useEffect(() => {
     void syncWidget(getState())
-  }, [entries, employees])
+  }, [entries, employees, settings.lang])
 
   return (
     <div className="app">
@@ -120,7 +118,7 @@ export default function App() {
 function UpdateBanner() {
   const state = useUpdate()
   const { t } = useFmt()
-  if ((state.status !== 'available' && state.status !== 'downloading') || isDismissed()) return null
+  if ((state.status !== 'available' && state.status !== 'downloading') || isDismissed(state.version)) return null
   const error = updateError(state, t)
   const hint = updateHint(state, t)
   return (
@@ -132,7 +130,7 @@ function UpdateBanner() {
       </div>
       <UpdateAction state={state} />
       {state.status === 'available' && (
-        <button className="icon-btn" aria-label={t('common.close')} onClick={dismissUpdate}><XIcon size={18} /></button>
+        <button className="icon-btn" aria-label={t('common.close')} onClick={() => dismissUpdate(state.version)}><XIcon size={18} /></button>
       )}
     </div>
   )

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backupJson, readBackup, autoBackupName, parseAutoBackupName } from './backup.ts'
+import { backupJson, readBackup, autoBackupName, parseAutoBackupName } from '../../../src/lib/backup.ts'
 
 const state = {
   settings: { dayHours: 8, rate: 20, otMult: 1.5, currency: 'ILS', lang: 'ar', theme: 'system', weekStart: 6 },

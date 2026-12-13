@@ -198,6 +198,9 @@ const en = {
   'set.remindAtHint': 'Names everyone still on the clock then.',
   'set.remindAtOff': 'Optional. Set a time to be reminded who is still on the clock then.',
   'remind.title': 'Still on the clock',
+  'widget.none': 'No one on the clock',
+  'widget.many': '{n} on the clock',
+  'widget.more': '+{n} more',
   'set.app': 'App',
   'set.lang': 'Language',
   'set.theme': 'Theme',
@@ -215,7 +218,7 @@ const en = {
   'data.save': 'Save backup',
   'data.restore': 'Restore backup',
   'data.autoTitle': 'Automatic backups on this phone',
-  'data.autoHint': 'A copy is kept here on its own about once a day, the newest five. Restoring one replaces everything, like a backup file.',
+  'data.autoHint': 'A copy is kept here on its own about once a day, the newest five. Restoring one works like a backup file: merge it into what is here, or replace everything.',
   'data.restoreConfirm': 'Replace everything on this phone with the backup from {date}? What is here now will be replaced.',
   'data.counts': 'Employees: {emps} · Entries: {entries}',
   'data.restored': 'Backup restored',
@@ -522,6 +525,9 @@ const ar: Record<Key, string> = {
   'set.remindAtHint': 'يذكر بأسماء كل من ما زال على العمل في ذلك الوقت.',
   'set.remindAtOff': 'اختياري. حدّد وقتًا ليتم تذكيرك بمن ما زال على العمل.',
   'remind.title': 'ما زالوا على العمل',
+  'widget.none': 'لا أحد في العمل',
+  'widget.many': '{n} في العمل',
+  'widget.more': '+{n} إضافي',
   'set.app': 'التطبيق',
   'set.lang': 'اللغة',
   'set.theme': 'المظهر',
@@ -539,7 +545,7 @@ const ar: Record<Key, string> = {
   'data.save': 'حفظ نسخة احتياطية',
   'data.restore': 'استعادة نسخة احتياطية',
   'data.autoTitle': 'نسخ تلقائية على هذا الهاتف',
-  'data.autoHint': 'تُحفظ نسخة هنا تلقائيًا كل يوم تقريبًا، ويُحتفظ بأحدث خمس نسخ. استعادة إحداها تستبدل كل شيء مثل ملف النسخة الاحتياطية.',
+  'data.autoHint': 'تُحفظ نسخة هنا تلقائيًا كل يوم تقريبًا، ويُحتفظ بأحدث خمس نسخ. استعادة إحداها تعمل مثل استعادة ملف النسخة الاحتياطية: دمجها مع البيانات الحالية أو استبدال كل شيء.',
   'data.restoreConfirm': 'استبدال كل البيانات على هذا الهاتف بالنسخة الاحتياطية المحفوظة في {date}؟ ستُستبدل البيانات الحالية.',
   'data.counts': 'الموظفون: {emps} · السجلات: {entries}',
   'data.restored': 'تمت استعادة النسخة الاحتياطية',
@@ -653,7 +659,8 @@ const dicts: Record<Lang, Record<Key, string>> = { en, ar }
 export type T = (key: Key, vars?: Record<string, string | number>) => string
 
 export const translator = (lang: Lang): T => (key, vars) =>
-  dicts[lang][key].replace(/\{(\w+)\}/g, (_, v) => String(vars?.[v] ?? ''))
+  // A missing var keeps its {placeholder}: widget patterns travel unsubstituted and the provider fills {n}.
+  dicts[lang][key].replace(/\{(\w+)\}/g, (_, v) => String(vars?.[v] ?? `{${v}}`))
 
 export const CURRENCIES = ['ILS', 'JOD', 'USD', 'EUR', 'SAR', 'AED', 'EGP', 'GBP']
 

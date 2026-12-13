@@ -1,0 +1,87 @@
+import { test, expect } from '@playwright/test'
+import { addHoursHM, employee, entry, hmOf, isoOf, makeState, minutesAgo } from '../helpers/state.ts'
+import { seedState, storedState } from './helpers/seed.ts'
+
+const rowFor = (page: import('@playwright/test').Page, name: string) =>
+  page.locator('li.clock-row').filter({ hasText: name })
+
+test('clock in puts the person on shift with a since time and timer', async ({ page }) => {
+  await seedState(page, makeState({
+    settings: { rate: 20 },
+    employees: [employee({ id: 'e1', name: 'Rami' })],
+  }))
+  await page.goto('/')
+
+  await rowFor(page, 'Rami').getByRole('button', { name: 'Clock in' }).click()
+
+  await expect(page.getByRole('heading', { name: 'On shift' })).toBeVisible()
+  await expect(rowFor(page, 'Rami')).toContainText('In since')
+  await expect(rowFor(page, 'Rami').locator('.clock-timer')).toHaveText(/^\d+m$/)
+  await expect(rowFor(page, 'Rami').getByRole('button', { name: 'Clock out' })).toBeVisible()
+})
+
+test('clock out after a few minutes shows the duration and takes them off shift', async ({ page }) => {
+  const started = minutesAgo(10)
+  await seedState(page, makeState({
+    settings: { rate: 20 },
+    employees: [employee({ id: 'e1', name: 'Rami' })],
+    entries: [entry({ id: 'x1', empId: 'e1', date: started.date, start: started.hm })],
+  }))
+  await page.goto('/')
+
+  await rowFor(page, 'Rami').getByRole('button', { name: 'Clock out' }).click()
+
+  // The toast carries the kept duration; the exact minute depends on when the click lands.
+  const toast = page.locator('.toast')
+  await expect(toast).toContainText(/Rami clocked out · \d+m/)
+  await expect(toast).not.toContainText('under a minute')
+  await expect(page.getByRole('heading', { name: 'On shift' })).toHaveCount(0)
+  await expect(rowFor(page, 'Rami').getByRole('button', { name: 'Clock in' })).toBeVisible()
+})
+
+test('clocking in late (past dayStart + grace) shows the late badge', async ({ page }) => {
+  test.skip(hmOf(new Date()) === '00:00', 'a 00:00 clock-in is not late by design (late = 0)')
+  const now = new Date()
+  const sameDayStart = new Date(now.getTime() - 60 * 60_000)
+  const crossesMidnight = isoOf(sameDayStart) !== isoOf(now)
+  await seedState(page, makeState({
+    settings: {
+      rate: 20,
+      dayStart: crossesMidnight ? '00:00' : hmOf(sameDayStart),
+      lateGrace: crossesMidnight ? 0 : 5,
+    },
+    employees: [employee({ id: 'e1', name: 'Rami' })],
+  }))
+  await page.goto('/')
+
+  await rowFor(page, 'Rami').getByRole('button', { name: 'Clock in' }).click()
+
+  await expect(rowFor(page, 'Rami').locator('.late')).toContainText(/late$/)
+})
+
+test('auto-close on load closes a shift past the cap at start + cap', async ({ page }) => {
+  const started = minutesAgo(5 * 60)
+  const endHM = addHoursHM(started.hm, 3)
+  await seedState(page, makeState({
+    settings: { rate: 20, autoOutHrs: 3 },
+    employees: [employee({ id: 'e1', name: 'Rami' })],
+    entries: [entry({ id: 'x1', empId: 'e1', date: started.date, start: started.hm })],
+  }))
+  await page.goto('/')
+
+  await expect.poll(async () => (await storedState(page)).entries.find((e) => e.id === 'x1')?.end).toBe(endHM)
+  await expect(rowFor(page, 'Rami').getByRole('button', { name: 'Clock out' })).toHaveCount(0)
+})
+
+test('auto-close control: with the cap off (0) the same open shift stays open', async ({ page }) => {
+  const started = minutesAgo(5 * 60)
+  await seedState(page, makeState({
+    settings: { rate: 20, autoOutHrs: 0 },
+    employees: [employee({ id: 'e1', name: 'Rami' })],
+    entries: [entry({ id: 'x1', empId: 'e1', date: started.date, start: started.hm })],
+  }))
+  await page.goto('/')
+
+  await expect(rowFor(page, 'Rami').getByRole('button', { name: 'Clock out' })).toBeVisible()
+  await expect.poll(async () => (await storedState(page)).entries.find((e) => e.id === 'x1')?.end).toBeUndefined()
+})

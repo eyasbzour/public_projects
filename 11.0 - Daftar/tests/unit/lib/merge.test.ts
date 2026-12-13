@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mergeStates } from './merge.ts'
+import { mergeStates } from '../../../src/lib/merge.ts'
 
 const settings = { dayHours: 8, rate: 20, otMult: 1.5, currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const
 const at = (d: string) => `${d}T12:00:00.000Z`

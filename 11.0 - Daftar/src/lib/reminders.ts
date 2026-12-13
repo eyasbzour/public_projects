@@ -25,5 +25,6 @@ export async function syncReminders(state: State) {
       if (perm.display === 'prompt') await LocalNotifications.requestPermissions()
     }
   } catch { /* denied or unavailable: the worker simply posts nothing */ }
-  await syncBackground(state, translator(state.settings.lang)('remind.title'))
+  const t = translator(state.settings.lang)
+  await syncBackground(state, t('remind.title'), { none: t('widget.none'), many: t('widget.many'), more: t('widget.more') })
 }

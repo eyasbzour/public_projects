@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { sortByName, matchesSearch } = await import('./names.ts')
+const { sortByName, matchesSearch } = await import('../../../src/lib/names.ts')
 const emp = (name: string, phone?: string) => ({ id: name, name, phone })
 
 test('names sort by alphabet, the app language first', () => {

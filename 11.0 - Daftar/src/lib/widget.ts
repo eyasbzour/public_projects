@@ -1,12 +1,24 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import { translator } from './i18n'
+import { WIDGET_STATE_FILE } from './nativeFiles'
 import { isLive } from './pay'
 import type { State } from './types'
 
-export type WidgetSnapshot = { updatedAt: string; onClock: { name: string; since: string }[] }
+/** Localized widget sub-line patterns; {n} stays in and the widget provider substitutes it. */
+export type WidgetSubStrings = { none: string; many: string; more: string }
+
+export type WidgetSnapshot = {
+  updatedAt: string
+  onClock: { name: string; since: string }[]
+  // Patterns substituted by the provider; empty = provider English fallback (pre-localization snapshots).
+  subNone: string
+  subMany: string
+  subMore: string
+}
 
 /** Who is on the clock right now, as the home-screen widget reads it from its snapshot file. */
-export function widgetSnapshot(state: State, now = new Date()): WidgetSnapshot {
+export function widgetSnapshot(state: State, sub: WidgetSubStrings, now = new Date()): WidgetSnapshot {
   const names = new Map(state.employees.map((e) => [e.id, e.name]))
   const t = now.getTime()
   return {
@@ -14,6 +26,9 @@ export function widgetSnapshot(state: State, now = new Date()): WidgetSnapshot {
     onClock: state.entries
       .filter((e) => isLive(e, t))
       .map((e) => ({ name: names.get(e.empId) ?? '?', since: e.start ?? '' })),
+    subNone: sub.none,
+    subMany: sub.many,
+    subMore: sub.more,
   }
 }
 
@@ -26,13 +41,15 @@ let lastKey = ''
  */
 export async function syncWidget(state: State) {
   if (!Capacitor.isNativePlatform()) return
-  const snap = widgetSnapshot(state)
-  const key = JSON.stringify(snap.onClock)
+  const t = translator(state.settings.lang)
+  const sub: WidgetSubStrings = { none: t('widget.none'), many: t('widget.many'), more: t('widget.more') }
+  const snap = widgetSnapshot(state, sub)
+  const key = JSON.stringify({ onClock: snap.onClock, subNone: snap.subNone, subMany: snap.subMany, subMore: snap.subMore })
   if (key === lastKey) return
   lastKey = key
   try {
     await Filesystem.writeFile({
-      path: 'widget-state.json',
+      path: WIDGET_STATE_FILE,
       data: JSON.stringify(snap),
       directory: Directory.Data,
       encoding: Encoding.UTF8,

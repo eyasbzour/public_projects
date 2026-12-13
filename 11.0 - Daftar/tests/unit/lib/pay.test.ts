@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { summarize, autoCloseEnd } from './pay.ts'
+import { summarize, autoCloseEnd } from '../../../src/lib/pay.ts'
 
 test('splits each day into regular and overtime, honours own rate, overnight and open shifts', () => {
   const s = { dayHours: 8, rate: 20, otMult: 1.5, currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const

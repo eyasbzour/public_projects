@@ -13,8 +13,9 @@ import java.io.File
 
 /**
  * Home-screen widget: who is on the clock, from the snapshot the app leaves in its own
- * files (widget-state.json, written by lib/widget.ts on every clock change). The widget
- * cannot read the notebook itself; tapping it opens the app, where clocking happens.
+ * files (widget-state.json, written by the app in lib/widget.ts on clock changes and by
+ * the background worker (CapWorker) on its checks). The widget cannot read the notebook
+ * itself; tapping it opens the app, where clocking happens.
  */
 class DaftarWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -32,10 +33,18 @@ class DaftarWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_daftar)
             var count = 0
             var lines = ""
+            // Localized patterns ({n} unsubstituted); empty = English fallback below (pre-localization snapshots).
+            var subNone = ""
+            var subMany = ""
+            var subMore = ""
             try {
-                val file = File(context.filesDir, "widget-state.json")
+                val file = File(context.filesDir, CapWorkerLogic.FILE_WIDGET_STATE)
                 if (file.exists()) {
-                    val arr = JSONObject(file.readText()).optJSONArray("onClock")
+                    val snap = JSONObject(file.readText())
+                    subNone = snap.optString("subNone", "")
+                    subMany = snap.optString("subMany", "")
+                    subMore = snap.optString("subMore", "")
+                    val arr = snap.optJSONArray("onClock")
                     if (arr != null) {
                         count = arr.length()
                         val sb = StringBuilder()
@@ -44,7 +53,7 @@ class DaftarWidgetProvider : AppWidgetProvider() {
                             if (sb.isNotEmpty()) sb.append("\n")
                             sb.append("• ").append(o.optString("name")).append(" · ").append(o.optString("since"))
                         }
-                        if (count > 4) sb.append("\n+").append(count - 4).append(" more")
+                        if (count > 4) sb.append("\n").append(subMore.ifEmpty { "+{n} more" }.replace("{n}", (count - 4).toString()))
                         lines = sb.toString()
                     }
                 }
@@ -56,9 +65,8 @@ class DaftarWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(
                 R.id.widget_sub,
                 when (count) {
-                    0 -> "No one on the clock"
-                    1 -> "1 on the clock"
-                    else -> "$count on the clock"
+                    0 -> subNone.ifEmpty { "No one on the clock" }
+                    else -> subMany.ifEmpty { "{n} on the clock" }.replace("{n}", count.toString())
                 }
             )
             views.setTextViewText(R.id.widget_lines, lines)

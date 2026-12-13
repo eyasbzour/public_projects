@@ -27,16 +27,10 @@ import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -45,11 +39,11 @@ import java.util.concurrent.TimeUnit;
  * auto-close cap into pending-closures.json for the app to merge on its next open, refreshes
  * the widget's snapshot, and posts the still-on-the-clock reminder once in its evening window.
  * Everything here is a nudge or bookkeeping: failures are swallowed, never retried in loops.
+ * The decisions live in {@link CapWorkerLogic}; this class only does file and notification I/O.
  */
 public class CapWorker extends Worker {
     private static final String CHANNEL = "daftar-reminders";
     private static final int NOTIF_ID = 7719;
-    private static final DateTimeFormatter HHMM = DateTimeFormatter.ofPattern("HH:mm");
 
     public CapWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -75,83 +69,50 @@ public class CapWorker extends Worker {
 
     private void runChecks() throws Exception {
         Context context = getApplicationContext();
-        File snapFile = new File(context.getFilesDir(), "native-state.json");
+        File snapFile = new File(context.getFilesDir(), CapWorkerLogic.FILE_NATIVE_STATE);
         if (!snapFile.exists()) return;
         JSONObject snap = new JSONObject(readText(snapFile));
-        double capHrs = snap.optDouble("autoOutHrs", 0);
-        String remindAt = snap.optString("remindAt", "");
-        String remindTitle = snap.optString("remindTitle", "");
-        JSONArray entries = snap.optJSONArray("entries");
-        if (entries == null) return;
-
-        Map<String, String> names = new HashMap<>();
-        JSONArray employees = snap.optJSONArray("employees");
-        if (employees != null) {
-            for (int i = 0; i < employees.length(); i++) {
-                JSONObject e = employees.optJSONObject(i);
-                if (e != null) names.put(e.optString("id"), e.optString("name"));
-            }
-        }
+        CapWorkerLogic.SnapshotInput input = CapWorkerLogic.parse(snap);
+        if (input == null) return;
 
         LocalDateTime now = LocalDateTime.now();
-        JSONArray closures = new JSONArray();
-        List<String> openNames = new ArrayList<>();
-        List<String> openSince = new ArrayList<>();
+        CapWorkerLogic.Computation computation = CapWorkerLogic.compute(input, now);
 
-        for (int i = 0; i < entries.length(); i++) {
-            JSONObject e = entries.optJSONObject(i);
-            if (e == null) continue;
-            String start = e.optString("start", "");
-            boolean hasHours = e.has("hours") && !e.isNull("hours");
-            if (start.isEmpty() || !e.optString("end", "").isEmpty() || hasHours) continue;
-            LocalDateTime startDt;
-            try {
-                startDt = LocalDate.parse(e.optString("date")).atTime(LocalTime.parse(start));
-            } catch (Exception badEntry) {
-                continue;
+        if (!computation.closures.isEmpty()) {
+            JSONArray closures = new JSONArray();
+            for (CapWorkerLogic.Closure closure : computation.closures) {
+                closures.put(new JSONObject().put("id", closure.id).put("end", closure.end));
             }
-            long ageMin = Duration.between(startDt, now).toMinutes();
-            if (ageMin < 0) continue;
-            if (capHrs > 0 && capHrs < 24 && ageMin > capHrs * 60) {
-                String end = startDt.plusMinutes(Math.round(capHrs * 60)).format(HHMM);
-                closures.put(new JSONObject().put("id", e.optString("id")).put("end", end));
-            } else if (ageMin <= 1440) {
-                openNames.add(names.getOrDefault(e.optString("empId"), "?"));
-                openSince.add(start);
-            }
-        }
-
-        if (closures.length() > 0) {
             JSONObject pending = new JSONObject().put("closures", closures);
-            writeText(new File(context.getFilesDir(), "pending-closures.json"), pending.toString());
+            writeText(new File(context.getFilesDir(), CapWorkerLogic.FILE_PENDING_CLOSURES), pending.toString());
         }
 
-        JSONObject widget = new JSONObject().put("updatedAt", Instant.now().toString());
+        JSONObject widget = new JSONObject()
+            .put("updatedAt", Instant.now().toString())
+            // Patterns ({n} unsubstituted); written even when empty, the provider falls back to English.
+            .put("subNone", input.subNone)
+            .put("subMany", input.subMany)
+            .put("subMore", input.subMore);
         JSONArray onClock = new JSONArray();
-        for (int i = 0; i < openNames.size(); i++) {
-            onClock.put(new JSONObject().put("name", openNames.get(i)).put("since", openSince.get(i)));
+        List<String> openNames = new ArrayList<>();
+        for (CapWorkerLogic.OnClock entry : computation.onClock) {
+            onClock.put(new JSONObject().put("name", entry.name).put("since", entry.since));
+            openNames.add(entry.name);
         }
         widget.put("onClock", onClock);
-        writeText(new File(context.getFilesDir(), "widget-state.json"), widget.toString());
+        writeText(new File(context.getFilesDir(), CapWorkerLogic.FILE_WIDGET_STATE), widget.toString());
         DaftarWidgetProvider.Companion.updateAll(context);
 
-        maybeRemind(context, remindAt, remindTitle, openNames, now);
+        if (computation.reminderMarker != null) {
+            maybeRemind(context, input.remindTitle, openNames, computation.reminderMarker);
+        }
     }
 
-    private void maybeRemind(Context context, String remindAt, String remindTitle, List<String> openNames, LocalDateTime now) throws Exception {
-        if (remindAt.isEmpty() || openNames.isEmpty()) return;
-        LocalDateTime at;
-        try {
-            at = LocalDateTime.of(now.toLocalDate(), LocalTime.parse(remindAt));
-        } catch (Exception badTime) {
-            return;
-        }
-        if (now.isBefore(at)) at = at.minusDays(1); // a late-evening reminder's window runs past midnight
-        if (now.isAfter(at.plusHours(3))) return;
-
+    private void maybeRemind(Context context, String remindTitle, List<String> openNames, String reminderMarker) throws Exception {
         File marker = new File(context.getFilesDir(), "remind-marker.txt");
         String posted = marker.exists() ? readText(marker).trim() : "";
-        if (posted.equals(at.toString()) || posted.equals(at.toLocalDate().toString())) return;
+        String markerDate = LocalDateTime.parse(reminderMarker).toLocalDate().toString();
+        if (posted.equals(reminderMarker) || posted.equals(markerDate)) return;
 
         NotificationManagerCompat nm = NotificationManagerCompat.from(context);
         if (!nm.areNotificationsEnabled()) return;
@@ -177,7 +138,7 @@ public class CapWorker extends Worker {
             .setAutoCancel(true)
             .setColor(0xFF1D6B43);
         nm.notify(NOTIF_ID, builder.build());
-        writeText(marker, at.toString());
+        writeText(marker, reminderMarker);
     }
 
     private static String readText(File file) throws Exception {

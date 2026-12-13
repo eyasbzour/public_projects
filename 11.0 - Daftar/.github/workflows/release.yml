@@ -72,6 +72,19 @@ jobs:
       - run: npm ci
       - run: npm test
 
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Android unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest
+
       # the same build `npm run apk` does on a desk: web build, Capacitor sync, signed assembleRelease
       - if: steps.key.outputs.mode == 'build'
         run: node scripts/release.mjs

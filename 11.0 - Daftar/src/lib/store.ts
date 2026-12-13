@@ -209,7 +209,7 @@ export function clockOutAll(now = new Date()): Entry[] {
   return live
 }
 
-/** Closes shifts that ran past the auto-close cap, at the cap. Returns them as they were, for Undo. */
+/** Closes shifts that ran past the auto-close cap, at the cap. Returns them as they were. */
 export function applyAutoClockOut(maxHrs: number, now = new Date()): Entry[] {
   if (!(maxHrs > 0)) return []
   const t = now.getTime()

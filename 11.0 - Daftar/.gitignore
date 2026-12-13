@@ -28,3 +28,8 @@ release/
 
 # impeccable critique snapshots (local notes)
 .impeccable/
+
+# Playwright test output
+test-results/
+playwright-report/
+blob-report/
