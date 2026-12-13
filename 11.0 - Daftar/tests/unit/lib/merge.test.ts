@@ -1,13 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mergeStates } from '../../../src/lib/merge.ts'
+import type { State } from '../../../src/lib/types.ts'
+import { baseSettings } from '../../helpers/state.ts'
 
-const settings = { dayHours: 8, rate: 20, otMult: 1.5, currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const
+const settings = baseSettings({ rate: 20 })
 const at = (d: string) => `${d}T12:00:00.000Z`
 let n = 0
-const fresh = () => `new-${++n}`
+const fresh = () => `new-${++n}` as ReturnType<typeof crypto.randomUUID>
 
-const phone = {
+const phone: State = {
   settings,
   employees: [{ id: 'r', name: 'Rami', phone: '0599' }, { id: 'h1', name: 'Huda' }],
   entries: [
@@ -27,11 +29,12 @@ test('a backup identical to the phone adds nothing and asks nothing', () => {
 })
 
 test('new people, their days and paid marks are added; this phone keeps its settings', () => {
-  const backup = {
+  const backup: State = {
     settings: { ...settings, lang: 'ar' },
     employees: [...phone.employees, { id: 's', name: 'Sami' }],
     entries: [...phone.entries, { id: 'e9', empId: 's', date: '2026-12-05', hours: 4 }, { id: 'e10', empId: 'r', date: '2026-12-06', hours: 2 }],
     paid: [...phone.paid, { empId: 's', date: '2026-12-05', at: at('2026-12-06'), amount: 80 }],
+    deleted: [],
   }
   const r = mergeStates(phone, backup)
   assert.deepEqual(r.conflicts, [])
@@ -41,7 +44,7 @@ test('new people, their days and paid marks are added; this phone keeps its sett
 })
 
 test('one person with different details asks; the backup side replaces them, keeping the id', () => {
-  const backup = { ...phone, employees: [{ id: 'r', name: 'Rami', phone: '0598', rate: 30 }, phone.employees[1]] }
+  const backup: State = { ...phone, employees: [{ id: 'r', name: 'Rami', phone: '0598', rate: 30 }, phone.employees[1]] }
   const r = mergeStates(phone, backup)
   assert.deepEqual(r.conflicts.map((c) => c.id), ['person:r'])
   assert.equal(r.state.employees[0].phone, '0599') // default: this phone
@@ -50,11 +53,12 @@ test('one person with different details asks; the backup side replaces them, kee
 })
 
 test('the same name added on each phone asks: same person merges their days, two people stay apart', () => {
-  const backup = {
+  const backup: State = {
     settings,
     employees: [{ id: 'h2', name: ' huda ' }],
     entries: [{ id: 'x1', empId: 'h2', date: '2026-12-01', hours: 6 }, { id: 'x2', empId: 'h2', date: '2026-12-04', hours: 3 }],
     paid: [],
+    deleted: [],
   }
   const same = mergeStates(phone, backup)
   assert.deepEqual(same.conflicts.map((c) => c.id), ['match:h2', 'person:h1', 'day:h1 2026-12-01'])
@@ -67,7 +71,7 @@ test('the same name added on each phone asks: same person merges their days, two
 })
 
 test('a day logged differently asks; the chosen side brings its paid state with it', () => {
-  const backup = {
+  const backup: State = {
     ...structuredClone(phone),
     entries: [
       { id: 'e1', empId: 'r', date: '2026-12-01', hours: 9 }, // edited after this phone marked it paid
@@ -85,7 +89,7 @@ test('a day logged differently asks; the chosen side brings its paid state with 
 })
 
 test('paid on either phone stays paid; where both marked a day, the later mark wins', () => {
-  const backup = {
+  const backup: State = {
     ...structuredClone(phone),
     paid: [
       { empId: 'r', date: '2026-12-01', at: at('2026-12-09'), amount: 160 },
@@ -99,7 +103,7 @@ test('paid on either phone stays paid; where both marked a day, the later mark w
 })
 
 test('an entry whose id is already used here, on another day, gets a new id instead of clashing', () => {
-  const backup = { ...structuredClone(phone), entries: [...phone.entries.slice(1), { id: 'e1', empId: 'r', date: '2026-12-08', hours: 8 }] }
+  const backup: State = { ...structuredClone(phone), entries: [...phone.entries.slice(1), { id: 'e1', empId: 'r', date: '2026-12-08', hours: 8 }] }
   const r = mergeStates(phone, backup, {}, fresh)
   const ids = r.state.entries.map((e) => e.id)
   assert.equal(new Set(ids).size, ids.length)
@@ -108,7 +112,7 @@ test('an entry whose id is already used here, on another day, gets a new id inst
 
 test('what one phone deleted is deleted on the other, and not brought back', () => {
   // the backup deleted Huda and Rami's Dec 2 entry; this phone had not touched them since
-  const backup = {
+  const backup: State = {
     ...structuredClone(phone),
     employees: [phone.employees[0]],
     entries: [phone.entries[0]],
@@ -130,7 +134,7 @@ test('something changed after the other phone deleted it asks; keeping it is the
   const mine = structuredClone(phone)
   mine.entries[1] = { ...mine.entries[1], end: '17:00', updatedAt: at('2026-12-08') }
   mine.employees[1] = { ...mine.employees[1], updatedAt: at('2026-12-08') }
-  const backup = {
+  const backup: State = {
     ...structuredClone(phone),
     employees: [phone.employees[0]],
     entries: [phone.entries[0]],
@@ -149,7 +153,7 @@ test('something changed after the other phone deleted it asks; keeping it is the
 test('a paid mark and its removal: the later of the two wins, without asking', () => {
   // the backup unpaid Dec 1 after this phone marked it; this phone paid Dec 2 after the backup unpaid it
   const mine = { ...structuredClone(phone), paid: [...phone.paid, { empId: 'r', date: '2026-12-02', at: at('2026-12-09'), amount: 160 }] }
-  const backup = {
+  const backup: State = {
     ...structuredClone(phone),
     paid: [],
     deleted: [{ kind: 'paid', id: 'r 2026-12-01', at: at('2026-12-04') }, { kind: 'paid', id: 'r 2026-12-02', at: at('2026-12-04') }],

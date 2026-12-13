@@ -1,32 +1,102 @@
-import { Fragment, useState } from 'react'
-import { useFmt } from '../lib/i18n'
-import type { ReadBackup } from '../lib/backup'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { CaretRightIcon, UploadSimpleIcon } from '@phosphor-icons/react'
+import { useFmt, type Fmt } from '../lib/i18n'
+import { listAutoBackups, readAutoBackup, type AutoBackup } from '../lib/autobackup'
+import { readBackup, type ReadBackup } from '../lib/backup'
 import { choiceFor, mergeStates, type Choice, type Choices, type Conflict } from '../lib/merge'
 import { entryMinutes, ownRate, perKey } from '../lib/pay'
 import { getState, replaceState } from '../lib/store'
-import { isoDate } from '../lib/dates'
+import { isoDate, nowHM } from '../lib/dates'
 import { type Employee, type Entry, type Payment, type State } from '../lib/types'
 import { showToast } from '../components/toast'
 import { Segmented } from '../components/ui'
 import { Sheet } from '../components/Sheet'
-export type Backup = Extract<ReadBackup, { ok: true }>
+
+type Backup = Extract<ReadBackup, { ok: true }>
 type Step = 'choose' | 'merge' | 'replace'
 
+/** The automatic backups on this phone, newest first; none on the web version. */
+export function useAutoBackups() {
+  const [autos, setAutos] = useState<AutoBackup[]>([])
+  useEffect(() => { void listAutoBackups().then(setAutos) }, [])
+  return autos
+}
+
+/** "13 Dec 2026 · 8:15 AM" */
+export const backupTime = (f: Fmt, a: AutoBackup) => `${f.date(isoDate(new Date(a.at)))} · ${f.time(nowHM(new Date(a.at)))}`
+
 /**
- * Restoring a backup: merge it into this phone (the usual case, when both phones are in use) or
+ * Restoring a backup: pick a saved file or an automatic copy, then merge it into this phone (the usual case, when both phones are in use) or
  * replace everything with it. Merging lists every place the two disagree with a switch for each,
  * defaulting to this phone's version; both ways end in a toast that can undo the whole thing.
  */
-export function RestoreSheet({ backup, open, onClose }: { backup: Backup | null; open: boolean; onClose: () => void }) {
+export function RestoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useFmt()
   return (
     <Sheet open={open} onClose={onClose} title={t('data.restore')}>
-      {backup && <RestoreBody key={backup.savedAt + backup.entries} backup={backup} onClose={onClose} />}
+      <RestoreSteps onClose={onClose} />
     </Sheet>
   )
 }
 
-function RestoreBody({ backup, onClose }: { backup: Backup; onClose: () => void }) {
+/** Its own component so that every opening starts from the pick: a closed sheet drops its content. */
+function RestoreSteps({ onClose }: { onClose: () => void }) {
+  const [backup, setBackup] = useState<Backup | null>(null)
+  return backup ? <RestoreBody backup={backup} onBack={() => setBackup(null)} onClose={onClose} /> : <RestorePick onPick={setBackup} />
+}
+
+function RestorePick({ onPick }: { onPick: (b: Backup) => void }) {
+  const f = useFmt()
+  const { t } = f
+  const picker = useRef<HTMLInputElement>(null)
+  const autos = useAutoBackups()
+  const [error, setError] = useState('')
+
+  const pick = async (read: () => Promise<ReadBackup>) => {
+    setError('')
+    try {
+      const backup = await read()
+      if (backup.ok) onPick(backup)
+      else setError(t(`data.${backup.error}`))
+    } catch { setError(t('data.readFailed')) }
+  }
+
+  return (
+    <div className="stack">
+      <button type="button" className="btn btn-secondary" onClick={() => picker.current?.click()}>
+        <UploadSimpleIcon size={18} aria-hidden />{t('data.chooseFile')}
+      </button>
+      {/* no accept filter: Android file pickers often report .json as a generic file and grey it out */}
+      <input
+        ref={picker} type="file" hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) void pick(async () => readBackup(await file.text()))
+          e.target.value = ''
+        }}
+      />
+      {error && <span className="field-error" role="alert">{error}</span>}
+      {autos.length > 0 && (
+        <div className="auto-backups">
+          <h3 className="field-label">{t('data.autoTitle')}</h3>
+          <p className="field-hint">{t('data.autoHint')}</p>
+          <ul className="list">
+            {autos.map((a) => (
+              <li key={a.name}>
+                <button type="button" className="entry-row num" onClick={() => void pick(() => readAutoBackup(a.name))}>
+                  <span className="spacer">{backupTime(f, a)}</span>
+                  <CaretRightIcon size={18} className="flip muted" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RestoreBody({ backup, onBack, onClose }: { backup: Backup; onBack: () => void; onClose: () => void }) {
   const f = useFmt()
   const { t } = f
   const [step, setStep] = useState<Step>('choose')
@@ -43,11 +113,23 @@ function RestoreBody({ backup, onClose }: { backup: Backup; onClose: () => void 
   }
 
   if (step === 'choose') {
+    const what = <p className="confirm-text">{t('restore.from', { date })}{'\n'}{t('data.counts', { emps: backup.employees, entries: backup.entries })}</p>
+    // a new phone: nothing here to merge with or lose, so there is nothing to choose either
+    if (!here.employees.length && !here.entries.length) {
+      return (
+        <div className="stack">
+          {what}
+          <div className="actions">
+            <span className="spacer" />
+            <button type="button" className="btn btn-ghost" onClick={onBack}>{t('common.back')}</button>
+            <button type="button" className="btn btn-primary" onClick={() => finish(backup.data, t('data.restored'))}>{t('data.restore')}</button>
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="stack">
-        <p className="confirm-text">
-          {t('restore.from', { date })}{'\n'}{t('data.counts', { emps: backup.employees, entries: backup.entries })}
-        </p>
+        {what}
         <button type="button" className="restore-option is-main" onClick={() => setStep('merge')}>
           <span className="restore-option-title">{t('restore.merge')}</span>
           <span className="restore-option-hint">{t('restore.mergeHint')}</span>
@@ -56,6 +138,10 @@ function RestoreBody({ backup, onClose }: { backup: Backup; onClose: () => void 
           <span className="restore-option-title">{t('restore.replace')}</span>
           <span className="restore-option-hint">{t('restore.replaceHint')}</span>
         </button>
+        <div className="actions">
+          <span className="spacer" />
+          <button type="button" className="btn btn-ghost" onClick={onBack}>{t('common.back')}</button>
+        </div>
       </div>
     )
   }

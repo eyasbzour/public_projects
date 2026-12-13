@@ -32,8 +32,11 @@ export type Settings = {
 /** `rate` is an own hourly rate and `dayRate` an own day wage; each one is used under its pay type. */
 export type Employee = { id: string; name: string; phone?: string; rate?: number; dayRate?: number; updatedAt?: string }
 
-/** One stretch of work. Either start+end (end missing = still clocked in) or a plain hours figure. */
-export type Entry = { id: string; empId: string; date: string; start?: string; end?: string; hours?: number; updatedAt?: string }
+/**
+ * One stretch of work. Either start+end (end missing = still clocked in) or a plain hours figure.
+ * `keepOpen` marks an open shift whose auto-close was undone, so it isn't closed again.
+ */
+export type Entry = { id: string; empId: string; date: string; start?: string; end?: string; hours?: number; keepOpen?: true; updatedAt?: string }
 
 /**
  * One day of one person's pay, settled. Kept apart from the entries, which stay editable.

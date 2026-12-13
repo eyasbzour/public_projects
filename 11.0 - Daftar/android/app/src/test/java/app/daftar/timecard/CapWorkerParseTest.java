@@ -25,13 +25,15 @@ public class CapWorkerParseTest {
             + "\"subNone\": \"none:{n}\","
             + "\"subMany\": \"many:{n}\","
             + "\"subMore\": \"more:{n}\","
+            + "\"am\": \"AM\","
+            + "\"pm\": \"PM\","
             + "\"employees\": ["
             + "  {\"id\": \"emp1\", \"name\": \"Alice\", \"rate\": 25},"
             + "  null,"
             + "  {\"id\": \"emp2\", \"name\": \"Bob\"}"
             + "],"
             + "\"entries\": ["
-            + "  {\"id\": \"e1\", \"empId\": \"emp1\", \"date\": \"2026-03-02\", \"start\": \"08:00\"},"
+            + "  {\"id\": \"e1\", \"empId\": \"emp1\", \"date\": \"2026-03-02\", \"start\": \"08:00\", \"keepOpen\": true},"
             + "  {\"id\": \"e2\", \"empId\": \"emp2\", \"date\": \"2026-03-02\", \"start\": \"09:00\", \"end\": \"17:00\", \"hours\": 8}"
             + "]"
             + "}";
@@ -45,6 +47,8 @@ public class CapWorkerParseTest {
         assertEquals("none:{n}", input.subNone);
         assertEquals("many:{n}", input.subMany);
         assertEquals("more:{n}", input.subMore);
+        assertEquals("AM", input.am);
+        assertEquals("PM", input.pm);
 
         assertEquals(2, input.employeeNames.size());
         assertEquals("Alice", input.employeeNames.get("emp1"));
@@ -58,6 +62,7 @@ public class CapWorkerParseTest {
         assertEquals("08:00", first.start);
         assertEquals("", first.end);
         assertFalse(first.hasHours);
+        assertTrue(first.keepOpen);
 
         CapWorkerLogic.EntryInput second = input.entries.get(1);
         assertEquals("e2", second.id);
@@ -66,6 +71,7 @@ public class CapWorkerParseTest {
         assertEquals("09:00", second.start);
         assertEquals("17:00", second.end);
         assertTrue(second.hasHours);
+        assertFalse(second.keepOpen);
     }
 
     @Test

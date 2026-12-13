@@ -47,7 +47,7 @@ const isEmployee = (e: Employee) => str(e?.id) && str(e.name) && opt(e.phone, st
 const isEntry = (e: Entry) =>
   str(e?.id) && str(e.empId) && DATE.test(e.date) &&
   opt(e.start, (v) => str(v) && TIME.test(v as string)) && opt(e.end, (v) => str(v) && TIME.test(v as string)) &&
-  opt(e.hours, num) && opt(e.updatedAt, str) && (e.start !== undefined || e.hours !== undefined)
+  opt(e.hours, num) && opt(e.updatedAt, str) && opt(e.keepOpen, (v) => v === true) && (e.start !== undefined || e.hours !== undefined)
 const isPayment = (p: Payment) => str(p?.empId) && DATE.test(p.date) && str(p.at) && opt(p.amount, num)
 const isTombstone = (d: Tombstone) => ['employee', 'entry', 'paid'].includes(d?.kind) && str(d.id) && str(d.at)
 

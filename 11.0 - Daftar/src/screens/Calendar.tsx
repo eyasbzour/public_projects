@@ -3,7 +3,9 @@ import { CaretLeftIcon, CaretRightIcon, CheckIcon } from '@phosphor-icons/react'
 import { useFmt } from '../lib/i18n'
 import { entryMinutes, summarize } from '../lib/pay'
 import { isoDate } from '../lib/dates'
+import { setGuide, useGuide } from '../lib/guide'
 import { useStore } from '../lib/store'
+import { PencilRing } from '../components/Guide'
 import { EmployeePicker } from '../components/pickers/EmployeePicker'
 import { useNow } from '../components/hooks'
 import { DaySheet } from './Day'
@@ -19,6 +21,7 @@ export function Calendar() {
   })
   const [filter, setFilter] = useState('')
   const [day, setDay] = useState<string | null>(null)
+  const guide = useGuide()
   // which way the last month change went, so the new month slides in from that side
   const [moved, setMoved] = useState<'next' | 'prev' | null>(null)
   const go = (step: 1 | -1) => {
@@ -105,10 +108,11 @@ export function Calendar() {
           const cls = ['cal-day', info && 'has-time', info?.ot && 'has-ot', iso === today && 'is-today', iso > today && 'is-future'].filter(Boolean).join(' ')
           const label = [f.date(iso), info && f.hm(info.minutes), info?.ot && t('sum.overtime'), info?.paid && t('sum.paid')].filter(Boolean).join(', ')
           return (
-            <button key={iso} className={cls} onClick={() => setDay(iso)} aria-label={label}>
+            <button key={iso} className={cls} onClick={() => { setDay(iso); if (guide === 'calendar') setGuide('days') }} aria-label={label}>
               {info?.paid && <CheckIcon className="cal-paid" size={12} weight="bold" aria-hidden />}
               <span className="cal-num">{i + 1}</span>
               <span className="cal-hours num">{info ? f.hmCompact(info.minutes) : ''}</span>
+              {guide === 'calendar' && iso === today && <PencilRing pad={2} />}
             </button>
           )
         })}

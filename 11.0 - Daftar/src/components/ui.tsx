@@ -60,3 +60,26 @@ export function SearchField({ value, onChange, placeholder, autoFocus }: {
     </div>
   )
 }
+
+/**
+ * A row's tick box for picking several. It is there before picking starts, hidden, with its place
+ * kept, so starting and stopping never resizes the row. The label covers the row: all of it ticks.
+ */
+export function PickBox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="pick-box">
+      <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  )
+}
+
+/** Select, or Cancel while picking: both words share one button as wide as the longer, so it stays put. */
+export function SelectToggle({ picking, onClick }: { picking: boolean; onClick: () => void }) {
+  const { t } = useFmt()
+  return (
+    <button className="btn btn-secondary btn-small btn-swap" onClick={onClick}>
+      <span className={picking ? 'is-off' : undefined}>{t('today.select')}</span>
+      <span className={picking ? undefined : 'is-off'}>{t('common.cancel')}</span>
+    </button>
+  )
+}

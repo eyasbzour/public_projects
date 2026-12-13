@@ -3,7 +3,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { daysAgoIso, employee, entry, makeState } from '../helpers/state.ts'
-import { gotoTab, seedState, STORAGE_KEY, storedState, stubShareApis } from './helpers/seed.ts'
+import { gotoTab, openDialog, seedState, STORAGE_KEY, storedState, stubShareApis, toast } from './helpers/seed.ts'
 
 test('save, mutate, restore: merge counts show, Replace replaces, Undo brings the mutated data back', async ({ page }) => {
   await stubShareApis(page)
@@ -45,10 +45,11 @@ test('save, mutate, restore: merge counts show, Replace replaces, Undo brings th
   await page.reload()
   await gotoTab(page, 'Settings')
 
+  await page.getByRole('button', { name: 'Restore backup' }).click()
   await page.locator('input[type="file"]').setInputFiles(backupPath)
 
   // The merge sheet appears with the counts of what the backup would add back.
-  const sheet = page.locator('dialog[open]')
+  const sheet = openDialog(page)
   await expect(sheet).toContainText(/Employees: 2 · Entries: 2/)
   await sheet.getByRole('button', { name: /Merge with this phone/ }).click()
   await expect(sheet).toContainText('New from the backup: employees 1 · days 1 · paid marks 0')
@@ -59,10 +60,10 @@ test('save, mutate, restore: merge counts show, Replace replaces, Undo brings th
   await expect(sheet).toContainText('Replace everything on this phone with the backup')
   await sheet.getByRole('button', { name: 'Replace everything' }).click()
 
-  await expect(page.locator('.toast')).toContainText('Backup restored')
+  await expect(toast(page)).toContainText('Backup restored')
 
   // Click Undo before any stored-state polling: the toast only lives 6s (writes are synchronous).
-  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(async () => (await storedState(page)).employees.map((e) => e.name)).toEqual(['Rami'])
 
   await rm(backupPath, { force: true })

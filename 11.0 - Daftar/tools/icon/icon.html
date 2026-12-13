@@ -9,7 +9,6 @@
        #round       circle (legacy round launcher icon)
        #background  full-bleed page, no word (adaptive icon background layer)
        #foreground  word only, inside the adaptive icon safe zone
-       #wordmark    the word alone filling the frame, no shadow (in-app mask, tinted by CSS)
      The word is drawn on a canvas and centred on its measured ink (letters and harakat), not on
      the font's line box, which carries extra room for marks and would sit it off-centre. */
   html, body { margin: 0; width: 100vw; height: 100vh; background: transparent; overflow: hidden; }
@@ -35,7 +34,6 @@
   /* launchers crop the adaptive layers to the middle 72 of 108 units (16.7% each side), so the rule moves in */
   body.background .page::after { right: 26%; }
   body.foreground .page { display: none; }
-  body.wordmark .page { display: none; }
 </style></head>
 <body>
   <div class="page"></div>
@@ -105,7 +103,7 @@
       const y0 = Math.min(...boxes.map((b) => b.y0)), y1 = Math.max(...boxes.map((b) => b.y1))
       const b = { w: x1 - x0 + 1, h: y1 - y0 + 1 }
 
-      let scale = mode === 'wordmark' ? Math.min((0.98 * W) / b.w, (0.98 * H) / b.h) : (WIDTH[mode] * side) / b.w
+      let scale = (WIDTH[mode] * side) / b.w
       if (mode === 'foreground') {
         const halfDiag = (s) => Math.hypot((b.w * s) / 2, (b.h * s) / 2) / side
         while (halfDiag(scale) > SAFE_RADIUS) scale *= 0.98
@@ -119,11 +117,9 @@
       ctx.textAlign = 'center'
       ctx.textBaseline = 'alphabetic'
       ctx.fillStyle = 'oklch(0.975 0.01 150)'
-      if (mode !== 'wordmark') {
-        ctx.shadowColor = 'oklch(0.22 0.06 155 / 0.45)'
-        ctx.shadowBlur = side * 0.035
-        ctx.shadowOffsetY = side * 0.014
-      }
+      ctx.shadowColor = 'oklch(0.22 0.06 155 / 0.45)'
+      ctx.shadowBlur = side * 0.035
+      ctx.shadowOffsetY = side * 0.014
       for (const piece of placed) {
         ctx.fillText(piece.text, W / 2 + (ox + piece.dx - inkCx) * scale, H / 2 + (oy - inkCy) * scale)
       }

@@ -11,7 +11,7 @@ export const STORAGE_KEY = 'daftar.v1'
 let empSeq = 0
 let entrySeq = 0
 
-/** Defaults mirror src/lib/store.ts `defaults.settings` (lang fixed to 'en'; store.ts picks it from navigator.language). */
+/** Defaults mirror src/lib/store.ts `defaults.settings`, except lang (fixed to 'en') and dayStart (set, so tests have a working day). */
 export function baseSettings(overrides: Partial<Settings> = {}): Settings {
   return {
     dayHours: 8,

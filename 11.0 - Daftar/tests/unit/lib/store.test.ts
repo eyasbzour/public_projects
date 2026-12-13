@@ -63,7 +63,7 @@ test('replaceState fills defaults for settings an older save lacks', () => {
   assert.equal(s.settings.bizPhone, '')
   assert.equal(s.settings.autoOutHrs, 0)
   assert.equal(s.settings.remindAt, '')
-  assert.equal(s.settings.dayStart, '08:00')
+  assert.equal(s.settings.dayStart, '')
   assert.equal(s.settings.lateGrace, 5)
   assert.equal(s.settings.clock, 12)
   assert.equal(s.settings.payBy, 'hour')

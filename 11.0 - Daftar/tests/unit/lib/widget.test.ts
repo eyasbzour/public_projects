@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { widgetSnapshot } from '../../../src/lib/widget.ts'
+import { widgetSnapshot, widgetStrings } from '../../../src/lib/widget.ts'
 import { employee, entry, makeState } from '../../helpers/state.ts'
 
-const sub = { none: 'No one on the clock', many: '{n} on the clock', more: '+{n} more' }
+const sub = { none: 'No one on the clock', many: '{n} on the clock', more: '+{n} more', am: 'AM', pm: 'PM' }
 const now = new Date(2026, 11, 10, 12, 0) // 10 Dec 2026, 12:00 local
 
 test('only live (open, started within a day) entries are on the clock, with name and since', () => {
@@ -20,14 +20,15 @@ test('only live (open, started within a day) entries are on the clock, with name
   })
   const snap = widgetSnapshot(state, sub, now)
   assert.deepEqual(snap.onClock, [
-    { name: 'Rami', since: '08:00' },
-    { name: 'Sami', since: '13:00' },
+    { name: 'Rami', since: '8:00\u00A0AM' },
+    { name: 'Sami', since: '1:00\u00A0PM' },
   ])
   assert.equal(snap.updatedAt, now.toISOString())
 })
 
 test('an entry for an unknown employee shows as ?', () => {
   const state = makeState({
+    settings: { clock: 24 },
     employees: [employee({ id: 'a', name: 'Rami' })],
     entries: [entry({ id: '1', empId: 'ghost', date: '2026-12-10', start: '08:00' })],
   })
@@ -35,10 +36,17 @@ test('an entry for an unknown employee shows as ?', () => {
 })
 
 test('the localized sub patterns pass through unchanged, placeholders and all', () => {
-  const arSub = { none: 'لا أحد في الدوام', many: '{n} في الدوام', more: '+{n} إضافي' }
-  const snap = widgetSnapshot(makeState(), arSub, now)
+  const state = makeState({ settings: { lang: 'ar' } })
+  const arSub = widgetStrings(state)
+  assert.deepEqual(arSub, { none: 'لا أحد في الدوام', many: '{n} في الدوام', more: '+{n} إضافي', am: 'ص', pm: 'م' })
+  const snap = widgetSnapshot(state, arSub, now)
   assert.deepEqual([snap.subNone, snap.subMany, snap.subMore], [arSub.none, arSub.many, arSub.more])
   assert.deepEqual(snap.onClock, [])
+})
+
+test('on a 24-hour clock there are no half-day marks', () => {
+  const { am, pm } = widgetStrings(makeState({ settings: { clock: 24 } }))
+  assert.deepEqual([am, pm], ['', ''])
 })
 
 test('an open entry exactly a day old is still live; older is not', () => {

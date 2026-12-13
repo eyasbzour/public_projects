@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { summarize, autoCloseEnd } from '../../../src/lib/pay.ts'
+import { baseSettings } from '../../helpers/state.ts'
 
 test('splits each day into regular and overtime, honours own rate, overnight and open shifts', () => {
-  const s = { dayHours: 8, rate: 20, otMult: 1.5, currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const
+  const s = baseSettings({ rate: 20 })
   const emp = { id: 'a', name: 'Rami', rate: 30 }
   const now = new Date(2026, 11, 10, 12, 0).getTime() // 10 Dec 2026, 12:00
   const entries = [
@@ -25,7 +26,7 @@ test('splits each day into regular and overtime, honours own rate, overnight and
 })
 
 test('paid days keep the amount they were paid at, and a later change shows', () => {
-  const s = { dayHours: 8, rate: 10, otMult: 1.5, currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const
+  const s = baseSettings({ rate: 10 })
   const emp = { id: 'a', name: 'Huda' }
   const now = new Date(2026, 11, 10, 12, 0).getTime()
   const entries = [
@@ -57,7 +58,7 @@ test('paid days keep the amount they were paid at, and a later change shows', ()
 })
 
 test('day pay: a day wage for the working day, a fixed amount per extra hour, shorter days in part or in full', () => {
-  const s = { dayHours: 8.5, rate: 20, otMult: 1.5, payBy: 'day', dayRate: 85, extraRate: 10, shortDay: 'part', currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const
+  const s = baseSettings({ dayHours: 8.5, rate: 20, payBy: 'day', dayRate: 85, extraRate: 10 })
   const now = new Date(2026, 11, 10, 12, 0).getTime()
   const entries = [
     { id: '1', empId: 'a', date: '2026-12-01', hours: 8.5 }, // a full day: 85
@@ -81,6 +82,7 @@ test('auto clock-out: closes at the cap, wraps overnight, leaves the rest alone'
   assert.equal(autoCloseEnd(open('08:00'), 3, now), '11:00') // 4h over a 3h cap: closed at 3h
   assert.equal(autoCloseEnd(open('22:00', '2026-12-09'), 4, now), '02:00') // overnight wraps
   assert.equal(autoCloseEnd(open('08:00'), 0, now), null) // cap off
+  assert.equal(autoCloseEnd({ ...open('08:00'), keepOpen: true }, 3, now), null) // its auto-close was undone
   assert.equal(autoCloseEnd({ ...open('08:00'), end: '10:00' }, 3, now), null) // already closed
   assert.equal(autoCloseEnd({ id: 'x', empId: 'a', date: '2026-12-10', hours: 9 }, 3, now), null) // plain hours
   assert.equal(autoCloseEnd(open('23:00'), 3, now), null) // starts later today

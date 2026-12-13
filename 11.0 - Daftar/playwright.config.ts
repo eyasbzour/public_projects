@@ -8,6 +8,11 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
+    // not a first start, and nothing new since: no opening, guide or What's New over the app
+    // (opening.spec.ts, guide.spec.ts and news.spec.ts clear this)
+    storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [
+      { name: 'daftar.opened', value: '1' }, { name: 'daftar.guide', value: 'done' }, { name: 'daftar.newsSeen', value: '99.0.0' },
+    ] }] },
   },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
   webServer: {

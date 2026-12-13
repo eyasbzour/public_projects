@@ -15,7 +15,7 @@ import java.util.Map;
 public class CapWorkerLogicTest {
 
     private static CapWorkerLogic.EntryInput open(String id, String empId, String date, String start) {
-        return new CapWorkerLogic.EntryInput(id, empId, date, start, "", false);
+        return new CapWorkerLogic.EntryInput(id, empId, date, start, "", false, false);
     }
 
     private static CapWorkerLogic.SnapshotInput input(double capHrs, String remindAt,
@@ -23,7 +23,7 @@ public class CapWorkerLogicTest {
         Map<String, String> names = new HashMap<>();
         names.put("emp1", "Alice");
         names.put("emp2", "Bob");
-        return new CapWorkerLogic.SnapshotInput(capHrs, remindAt, "", "", "", "", names, entries);
+        return new CapWorkerLogic.SnapshotInput(capHrs, remindAt, "", "", "", "", "", "", names, entries);
     }
 
     private static CapWorkerLogic.SnapshotInput input(double capHrs, String remindAt,
@@ -105,9 +105,9 @@ public class CapWorkerLogicTest {
     public void entriesWithEndHoursOrEmptyStartAreSkipped() {
         CapWorkerLogic.Computation result = CapWorkerLogic.compute(
             input(8, "",
-                new CapWorkerLogic.EntryInput("e1", "emp1", "2026-03-02", "08:00", "12:00", false),
-                new CapWorkerLogic.EntryInput("e2", "emp1", "2026-03-02", "08:00", "", true),
-                new CapWorkerLogic.EntryInput("e3", "emp1", "2026-03-02", "", "", false)),
+                new CapWorkerLogic.EntryInput("e1", "emp1", "2026-03-02", "08:00", "12:00", false, false),
+                new CapWorkerLogic.EntryInput("e2", "emp1", "2026-03-02", "08:00", "", true, false),
+                new CapWorkerLogic.EntryInput("e3", "emp1", "2026-03-02", "", "", false, false)),
             LocalDateTime.of(2026, 3, 2, 12, 0));
 
         assertTrue(result.closures.isEmpty());
@@ -263,5 +263,39 @@ public class CapWorkerLogicTest {
             LocalDateTime.of(2026, 3, 2, 20, 0));
 
         assertNull(result.reminderMarker);
+    }
+
+    @Test
+    public void reminderLeavesOutWhoClockedInAfterItsTime() {
+        LocalDateTime now = LocalDateTime.of(2026, 3, 2, 21, 31);
+        CapWorkerLogic.EntryInput late = open("e2", "emp2", "2026-03-02", "21:30");
+
+        // only a late clock-in: nothing to remind about
+        assertNull(CapWorkerLogic.compute(input(0, "21:00", late), now).reminderMarker);
+
+        // with someone there since before: they are named, the late one is not
+        CapWorkerLogic.Computation both = CapWorkerLogic.compute(
+            input(0, "21:00", open("e1", "emp1", "2026-03-02", "21:00"), late), now);
+        assertEquals("2026-03-02T21:00", both.reminderMarker);
+        assertEquals(Arrays.asList("Alice"), both.reminderNames);
+        assertEquals(2, both.onClock.size());
+    }
+
+    @Test
+    public void keepOpenShiftIsNotClosedAndStaysOnClock() {
+        CapWorkerLogic.Computation result = CapWorkerLogic.compute(
+            input(8, "", new CapWorkerLogic.EntryInput("e1", "emp1", "2026-03-02", "08:00", "", false, true)),
+            LocalDateTime.of(2026, 3, 2, 17, 0));
+
+        assertTrue(result.closures.isEmpty());
+        assertEquals(1, result.onClock.size());
+    }
+
+    @Test
+    public void timesFollowTheClockSetting() {
+        assertEquals("20:05", CapWorkerLogic.displayTime(java.time.LocalTime.of(20, 5), "", ""));
+        assertEquals("8:05\u00A0PM", CapWorkerLogic.displayTime(java.time.LocalTime.of(20, 5), "AM", "PM"));
+        assertEquals("12:00\u00A0AM", CapWorkerLogic.displayTime(java.time.LocalTime.of(0, 0), "AM", "PM"));
+        assertEquals("12:30\u00A0PM", CapWorkerLogic.displayTime(java.time.LocalTime.of(12, 30), "AM", "PM"));
     }
 }

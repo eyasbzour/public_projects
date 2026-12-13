@@ -7,8 +7,11 @@ import { isoDate } from '../lib/dates'
 import { matchesSearch, sortByName } from '../lib/names'
 import { type Employee, type Entry } from '../lib/types'
 import { showToast } from '../components/toast'
-import { Empty, SearchField } from '../components/ui'
+import { Empty, PickBox, SearchField, SelectToggle } from '../components/ui'
 import { useBack, useNow } from '../components/hooks'
+import { Wordmark } from '../components/Wordmark'
+import { PencilRing } from '../components/Guide'
+import { useGuide } from '../lib/guide'
 import { EmployeeForm } from './Employees'
 
 /** Above this many people Today gets a search box. */
@@ -21,6 +24,7 @@ export function Today({ goSettings }: { goSettings: () => void }) {
   const now = useNow(20_000)
   const today = isoDate(now)
   const [adding, setAdding] = useState(false)
+  const guide = useGuide()
   const [choosing, setChoosing] = useState<string | null>(null)
   const [q, setQ] = useState('')
   // ticking people to clock several in or out at once; null while not choosing
@@ -55,6 +59,7 @@ export function Today({ goSettings }: { goSettings: () => void }) {
     return next
   })
   useBack(picked != null, () => setPicked(null))
+  const picking = picked ? ' is-picking' : ''
   const pickedIn = others.filter((e) => picked?.has(e.id))
   const pickedOut = onShift.filter((e) => picked?.has(e.id))
   const clockInPicked = () => {
@@ -69,9 +74,9 @@ export function Today({ goSettings }: { goSettings: () => void }) {
     setPicked(null)
   }
   // a group's own "All" box: ticks everyone in it, or clears them once all are ticked
-  const groupBox = (list: Employee[]) => picked && list.length > 1 && (
-    <label className="pick-all">
-      <input type="checkbox" checked={list.every((e) => picked.has(e.id))} onChange={(e) => pick(list.map((x) => x.id), e.target.checked)} />
+  const groupBox = (list: Employee[]) => list.length > 1 && (
+    <label className="pick-all when-picking">
+      <input type="checkbox" checked={list.every((e) => picked?.has(e.id))} onChange={(e) => pick(list.map((x) => x.id), e.target.checked)} />
       {t('pick.all')}
     </label>
   )
@@ -93,33 +98,21 @@ export function Today({ goSettings }: { goSettings: () => void }) {
     const first = entries.filter((e) => e.empId === emp.id && e.date === today && e.start).sort((a, b) => a.start!.localeCompare(b.start!))[0]
     const late = settings.dayStart && open && open === first ? toMin(open.start!) - toMin(settings.dayStart) : 0
     const onClockIn = () => (last ? setChoosing(emp.id) : doClockIn(emp))
-    const who = (
-      <div className="clock-who">
-        <span className="clock-name" dir="auto">{emp.name}</span>
-        <span className="clock-sub num">
-          {open ? t('clock.since', { time: f.time(open.start!) }) : worked ? t('clock.today', { h: f.hm(worked) }) : t('clock.idle')}
-          {late > settings.lateGrace && <><span className="late">{t('clock.late', { h: f.hm(late) })}</span></>}
-        </span>
-      </div>
-    )
-    if (picked) {
-      return (
-        <li key={emp.id}>
-          <label className={`clock-row clock-pick${open ? ' is-in' : ''}`}>
-            <input type="checkbox" checked={picked.has(emp.id)} onChange={(e) => pick([emp.id], e.target.checked)} />
-            {who}
-            {open && <span className="clock-timer num">{f.hm(worked)}</span>}
-          </label>
-        </li>
-      )
-    }
     return (
       <li key={emp.id} className={`clock-row${open ? ' is-in' : ''}`}>
-        {who}
+        <PickBox label={emp.name} checked={picked?.has(emp.id) ?? false} onChange={(on) => pick([emp.id], on)} />
+        <div className="clock-who">
+          <span className="clock-name" dir="auto">{emp.name}</span>
+          <span className="clock-sub num">
+            {open ? t('clock.since', { time: f.time(open.start!) }) : worked ? t('clock.today', { h: f.hm(worked) }) : t('clock.idle')}
+            {late > settings.lateGrace && <><span className="late">{t('clock.late', { h: f.hm(late) })}</span></>}
+          </span>
+        </div>
         {open && <span className="clock-timer num">{f.hm(worked)}</span>}
         {choosing !== emp.id && (
           <button className={`btn ${open ? 'btn-ink' : 'btn-primary'}`} onClick={() => (open ? doClockOut(emp, open) : onClockIn())}>
             {open ? t('clock.out') : t('clock.in')}
+            {guide === 'clock' && emp === others[0] && <PencilRing />}
           </button>
         )}
         {choosing === emp.id && (
@@ -146,7 +139,7 @@ export function Today({ goSettings }: { goSettings: () => void }) {
           <h1>{t('nav.today')}</h1>
           <p className="muted">{longDate}{onShiftCount > 0 && <> · <span className="live">{t('today.onShift', { n: onShiftCount })}</span></>}</p>
         </div>
-        <span className="wordmark" role="img" aria-label={t('app.name')} />
+        <Wordmark />
       </header>
 
       {defaultRate(settings) === 0 && everyone.some((e) => ownRate(e, settings) == null) && (
@@ -160,7 +153,7 @@ export function Today({ goSettings }: { goSettings: () => void }) {
         <Empty
           title={t('today.empty')}
           hint={t('today.emptyHint')}
-          action={<button className="btn btn-primary" onClick={() => setAdding(true)}><PlusIcon size={18} />{t('emp.add')}</button>}
+          action={<button className="btn btn-primary" onClick={() => setAdding(true)}><PlusIcon size={18} />{t('emp.add')}{guide === 'add' && <PencilRing />}</button>}
         />
       ) : (
         <>
@@ -168,19 +161,25 @@ export function Today({ goSettings }: { goSettings: () => void }) {
             <div className="sticky-search"><SearchField value={q} onChange={setQ} placeholder={t('emp.search')} /></div>
           )}
           {everyone.length > 1 && (
-            <div className="list-head">
-              <span>{picked && t('bulk.picked', { n: pickedIn.length + pickedOut.length })}</span>
-              {!picked && liveCount >= 2 && !q.trim() && (
-                <button className="btn btn-secondary btn-small" onClick={clockEveryoneOut}>{t('today.clockOutAll')}</button>
-              )}
-              <button className="btn btn-secondary btn-small" onClick={() => { setChoosing(null); setPicked(picked ? null : new Set()) }}>
-                {picked ? t('common.cancel') : t('today.select')}
-              </button>
+            <div className={`list-head${picking}`}>
+              <div className="list-head-swap">
+                <div className="when-picking">
+                  {onShift.length === 0 && groupBox(others)}
+                  <span>{t('bulk.picked', { n: pickedIn.length + pickedOut.length })}</span>
+                </div>
+                {liveCount >= 2 && !q.trim() && (
+                  <div className="when-not">
+                    <span className="spacer" />
+                    <button className="btn btn-secondary btn-small" onClick={clockEveryoneOut}>{t('today.clockOutAll')}</button>
+                  </div>
+                )}
+              </div>
+              <SelectToggle picking={picked != null} onClick={() => { setChoosing(null); setPicked(picked ? null : new Set()) }} />
             </div>
           )}
           {people.length === 0 && <p className="muted pad">{t('emp.noMatch', { q: q.trim() })}</p>}
           {onShift.length > 0 && (
-            <section className="today-group">
+            <section className={`today-group${picking}`}>
               <div className="today-group-head">
                 <h2>{t('today.onShiftGroup')}</h2>
                 {groupBox(onShift)}
@@ -189,20 +188,21 @@ export function Today({ goSettings }: { goSettings: () => void }) {
             </section>
           )}
           {others.length > 0 && (
-            <section className="today-group">
-              {(onShift.length > 0 || picked) && <div className="today-group-head"><h2>{onShift.length > 0 && t('today.othersGroup')}</h2>{groupBox(others)}</div>}
+            <section className={`today-group${picking}`}>
+              {/* with nobody on shift there is one group, and its All box is in the line above */}
+              {onShift.length > 0 && <div className="today-group-head"><h2>{t('today.othersGroup')}</h2>{groupBox(others)}</div>}
               <ul className="list">{others.map(row)}</ul>
             </section>
           )}
         </>
       )}
-      {picked && (
-        <div className="pick-bar">
+      <div className={`pick-bar${picked ? ' is-on' : ''}`}>
+        {picked && <>
           {pickedIn.length + pickedOut.length === 0 && <span className="muted">{t('today.pickHint')}</span>}
           {pickedIn.length > 0 && <button className="btn btn-primary" onClick={clockInPicked}>{t('clock.inN', { n: pickedIn.length })}</button>}
           {pickedOut.length > 0 && <button className="btn btn-ink" onClick={clockOutPicked}>{t('clock.outN', { n: pickedOut.length })}</button>}
-        </div>
-      )}
+        </>}
+      </div>
       <EmployeeForm open={adding} onClose={() => setAdding(false)} />
     </>
   )

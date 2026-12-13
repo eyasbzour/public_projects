@@ -71,7 +71,7 @@ a { color: var(--accent-text); }
   overflow-y: auto;
   overscroll-behavior: contain;
   --screen-pad: 12px;
-  padding: 0 16px 24px;
+  padding: 0 16px;
   display: flex;
   flex-direction: column;
   gap: 16px; /* no entrance: switching tabs happens all day, and should feel instant */
@@ -80,6 +80,9 @@ a { color: var(--accent-text); }
    (it has overflow: hidden), and the rows below the fold are cut off with nothing to scroll. */
 .screen > * { flex: none; }
 .screen > :first-child { margin-top: var(--screen-pad); }
+/* Room under the last thing: with the gap, 24px. Not padding, which would hold the sticky pick bar
+   that far off the tab bar; the bar is ordered after it and takes the room back. */
+.screen::after { content: ""; flex: none; order: 1; height: 8px; margin-bottom: auto; }
 
 .tabs {
   display: grid;
@@ -252,8 +255,9 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .empty-hint { color: var(--muted); max-width: 32ch; margin-bottom: 8px; }
 
 /* ---------- lists ---------- */
-.list { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r); border: 1px solid var(--line); overflow: hidden; }
+.list { --clock-btn: 112px; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r); border: 1px solid var(--line); overflow: hidden; }
 .list > li + li { border-top: 1px solid var(--line); }
+.list > li { position: relative; }
 
 .clock-row { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; transition: background-color 200ms var(--ease); }
 .clock-row.is-in { background: var(--accent-soft); }
@@ -265,9 +269,9 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .is-in .clock-sub { color: var(--accent-text); }
 .clock-timer { font-weight: 700; font-size: 17px; color: var(--accent-text); }
 .clock-row { flex-wrap: wrap; }
-.clock-row > .btn { min-width: 112px; min-height: 48px; }
+.clock-row > .btn { min-width: var(--clock-btn); min-height: 48px; }
 /* a small phone: a slimmer button leaves "In since 7:55 AM" one line */
-@media (max-width: 374px) { .clock-row > .btn { min-width: 96px; padding-inline: 12px; } }
+@media (max-width: 374px) { .list { --clock-btn: 96px; } .clock-row > .btn { padding-inline: 12px; } }
 .cal-empty { color: var(--muted); font-size: 14px; text-align: center; padding: 8px 16px; text-wrap: balance; }
 .clock-choice { flex-basis: 100%; display: flex; align-items: center; gap: 8px; }
 .clock-choice .btn { flex: 1 1 auto; }
@@ -300,27 +304,31 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .emp-sub { font-size: 13px; color: var(--muted); }
 .emp-figs { display: grid; justify-items: end; font-weight: 600; }
 .emp-figs .muted { font-size: 12px; font-weight: 400; }
-/* A person just added: a thin glowing line runs once around the row's border, from the top corner
-   on the reading side back to it, then fades. It waits 300ms for the add sheet (CLOSE_MS 280 in
+/* A person just added: a thin glowing line runs once along the row's own border (RowTrace in
+   Employees.tsx), from the top corner on the reading side back to it, then fades. It waits 300ms for the add sheet (CLOSE_MS 280 in
    Sheet.tsx) to slide away, takes 900ms round the border, and is gone by 1650ms. The row itself only
    takes the faintest tint, so the line does the pointing. */
 .list > li { scroll-margin-top: 64px; } /* clear of the sticky search when scrolled to */
-.list > li.is-new { position: relative; }
 .list > li.is-new .emp-row { animation: row-new 1650ms linear both; }
+/* the line sits on the list's border, so for that moment the list does not clip, the rows round their
+   own corners, and the new row is over the next one */
+.list:has(> .is-new) { overflow: visible; }
+.list:has(> .is-new) > li:first-child > .emp-row { border-start-start-radius: calc(var(--r) - 1px); border-start-end-radius: calc(var(--r) - 1px); }
+.list:has(> .is-new) > li:last-child > .emp-row { border-end-start-radius: calc(var(--r) - 1px); border-end-end-radius: calc(var(--r) - 1px); }
+.list > li.is-new { z-index: 1; }
 @keyframes row-new {
   0%, 100% { background: transparent; }
   18%, 73% { background: color-mix(in oklch, var(--accent-soft) 30%, transparent); }
 }
 .row-trace {
-  position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px);
+  position: absolute; inset: -0.5px; width: calc(100% + 1px); height: calc(100% + 1px); /* the middle of the 1px lines round it */
   overflow: visible; pointer-events: none;
   color: var(--accent);
   filter: drop-shadow(0 0 2px var(--accent));
   animation: trace-fade 1650ms linear both;
 }
 [dir="rtl"] .row-trace { transform: scaleX(-1); } /* start at the top right and run the other way */
-/* with motion reduced the animations are off: the full ring shows, still, until it is removed */
-.row-trace rect {
+.row-trace path {
   fill: none; stroke: currentColor; stroke-width: 1.5;
   stroke-dasharray: 100 100; stroke-dashoffset: 0;
   animation: trace-line 900ms cubic-bezier(0.45, 0, 0.25, 1) 300ms both;
@@ -385,8 +393,9 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .format-hint { font-size: 13px; color: var(--muted); }
 
 /* ---------- calendar ---------- */
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; touch-action: pan-y; } /* sideways swipes turn the month */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; touch-action: pan-y; } /* sideways swipes turn the month */
 .cal-head { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); padding-bottom: 2px; }
+@media (max-width: 374px) { .cal-head { font-size: 10px; } } /* Arabic has no short day names, and they must fit a seventh */
 .cal-day {
   aspect-ratio: 1 / 1.1;
   display: grid;
@@ -496,26 +505,203 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .today-group { display: grid; gap: 8px; }
 .today-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
 .today-group-head h2 { font-size: 13px; font-weight: 700; color: var(--muted); }
-/* clocking several people in or out at once */
-.list-head > span { margin-inline-end: auto; } /* the tools after the count sit together at the end */
-.list-head > .pick-all { margin-inline: 14px 6px; } /* the All box lines up with the row boxes below */
-.clock-pick { cursor: pointer; min-height: 72px; }
-.clock-pick input, .pick-all input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
-.pick-all { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); min-height: 44px; cursor: pointer; }
-/* The bar sits flush on the tab bar: the screen drops its bottom padding while the bar is there,
-   since a sticky bottom: 0 would otherwise stop short of the screen's padding. */
-.screen:has(> .pick-bar) { padding-bottom: 0; }
-.pick-bar { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin: auto -16px 0; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--line); }
+/* Picking several people. Nothing changes size between the two modes: what belongs to one is laid
+   out in the other too, hidden, and only fades and slides, every row at once. What leaves is gone
+   in 80ms and what comes starts at 60ms, so two words never sit on top of each other. */
+.list-head { min-height: 44px; }
+.list-head-swap { flex: 1; min-width: 0; display: grid; align-items: center; }
+.list-head-swap > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.list-head .pick-all { margin-inline: 14px 6px; } /* the All box lines up with the row boxes below */
+.when-picking, .when-not, .btn-swap > span, .clock-row > .btn { transition: transform 120ms var(--ease), background-color 150ms var(--ease), opacity 160ms var(--ease) 60ms, visibility 0ms 60ms; }
+.list-head:not(.is-picking) .when-picking, .today-group:not(.is-picking) .when-picking, .is-picking .when-not, .btn-swap > .is-off, .is-picking .clock-row > .btn { opacity: 0; visibility: hidden; transition: opacity 80ms linear, visibility 80ms; }
+.btn-swap { display: inline-grid; justify-items: center; }
+.btn-swap > span { grid-area: 1 / 1; }
+.pick-box, .pick-all { cursor: pointer; }
+.pick-box { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; padding-inline-start: 14px; visibility: hidden; transition: visibility 160ms; }
+.is-picking .pick-box { visibility: visible; }
+.pick-box input, .pick-all input { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border-radius: 4px; accent-color: var(--accent); flex: none; }
+.pick-box input { opacity: 0; transform: translateX(calc(var(--pick-shift) / -3)); transition: opacity 160ms var(--ease), transform 200ms var(--ease); }
+.is-picking .pick-box input { opacity: 1; transform: none; }
+.list { --pick-shift: 34px; --timer-shift: calc(var(--clock-btn) + 12px); } /* the box and its gap; the clock button and its gap */
+[dir="rtl"] .list { --pick-shift: -34px; --timer-shift: calc(-1 * var(--clock-btn) - 12px); }
+.clock-who, .clock-timer, .emp-row > .emp-main { transition: transform 200ms var(--ease); }
+.is-picking .clock-who, .is-picking .emp-row > .emp-main { transform: translateX(var(--pick-shift)); }
+.is-picking .clock-timer { transform: translateX(var(--timer-shift)); transition-delay: 60ms; } /* to the end, once the button there has faded */
+.list .emp-row > .emp-main { padding-inline-end: 28px; } /* room to slide without reaching the figures */
+.pick-all { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); min-height: 44px; }
+/* slides up from the tab bar and sits flush on it */
+.pick-bar { order: 2; position: sticky; bottom: 0; z-index: 3; display: none; gap: 8px; justify-content: flex-end; align-items: center; min-height: 73px; margin: -24px -16px 0; padding: 12px 16px; transform: translateY(100%); transition: transform 200ms var(--ease), display 200ms allow-discrete; background: var(--surface); border-top: 1px solid var(--line); }
+.pick-bar.is-on { display: flex; transform: none; }
+@starting-style { .pick-bar.is-on { transform: translateY(100%); } }
 .pick-bar .btn { flex: 1 1 0; min-height: 48px; }
 .pick-bar .muted { flex: 1; font-size: 14px; text-align: center; }
 
-/* ---------- wordmark (the icon's دَفْـتَر, tinted by the theme through a mask) ---------- */
-.wordmark {
-  flex: none; width: 64px; height: 30px; align-self: flex-start; margin-top: 8px;
-  background: var(--accent-text);
-  -webkit-mask: url(/wordmark.png) center / contain no-repeat;
-  mask: url(/wordmark.png) center / contain no-repeat;
+/* ---------- wordmark (the icon's دَفْـتَر, which a pencil writes: components/pencil.ts) ---------- */
+.wordmark { display: block; flex: none; width: 52px; aspect-ratio: 1000 / 871; overflow: visible; color: var(--accent-text); fill: currentColor; }
+
+/* the first start: the splash's green cover opens on a ruled page */
+.opening { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; overflow: hidden; border: 0; padding: 0; background: none; perspective: 1600px; }
+.opening:focus-visible { box-shadow: none; outline: none; }
+.opening-page, .opening-cover { position: absolute; inset: 0; }
+.opening-page {
+  background:
+    linear-gradient(var(--margin), var(--margin)) right 13% top / 1.5px 100% no-repeat,
+    repeating-linear-gradient(#0000 0 43px, var(--line) 43px 44px),
+    var(--bg);
+  --margin: light-dark(oklch(0.75 0.11 78 / 0.6), oklch(0.75 0.11 78 / 0.4)); /* the icon's margin rule */
 }
+.opening-word { position: relative; }
+.opening-word .wordmark { width: min(62vw, 300px); transform-origin: 0 0; }
+/* the Android splash over again, so the one opens out of the other: splash_background, and
+   ic_launcher_foreground's word at its size. */
+.opening-cover { display: grid; place-items: center; background: #00572d; transform-origin: 100% 50%; backface-visibility: hidden; animation: cover-open 760ms cubic-bezier(0.77, 0, 0.175, 1) 260ms both; }
+.opening-cover .wordmark { width: 124px; color: #f3f9f4; filter: drop-shadow(0 2px 4px oklch(0.22 0.06 155 / 0.45)); }
+.opening.is-leaving { pointer-events: none; }
+.opening.is-leaving .opening-page { opacity: 0; transition: opacity 420ms ease 100ms; }
+.opening.is-leaving .opening-cover { visibility: hidden; }
+@keyframes cover-open { to { transform: rotateY(105deg); } } /* from the right, as an Arabic notebook does */
+
+/* ---------- the first-run guide: a note over the screen, and a pencil loop round the next button ---------- */
+.app.has-guide { grid-template-rows: auto 1fr auto; }
+.guide {
+  display: grid; gap: 2px; padding: 12px 8px 4px 16px;
+  border-bottom: 1px solid var(--line);
+  background: light-dark(oklch(0.96 0.03 85), oklch(0.27 0.03 85)); /* the icon's margin rule, as paper */
+}
+[dir="rtl"] .guide { padding: 12px 16px 4px 8px; }
+.guide-text { min-height: 2.8em; max-width: 60ch; line-height: 1.4; font-weight: 600; text-wrap: pretty; animation: fade 240ms ease both; }
+.guide-foot { display: flex; align-items: center; gap: 4px; }
+.guide-count { display: flex; gap: 5px; margin-inline-end: auto; }
+.guide-count i { flex: 0 1 18px; width: 18px; height: 3px; border-radius: 2px; background: light-dark(oklch(0.84 0.05 80), oklch(0.42 0.04 80)); }
+.guide-count .is-past { background: light-dark(oklch(0.62 0.09 75), oklch(0.68 0.08 78)); }
+.guide-count .is-now { background: var(--text); }
+.guide .btn-ghost { color: light-dark(oklch(0.42 0.05 70), oklch(0.82 0.04 80)); }
+.guide .btn-secondary { background: var(--surface); }
+.pencil-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+.pencil-ring path {
+  fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85;
+  stroke-dasharray: 100 100; animation: ring-draw 760ms cubic-bezier(0.45, 0, 0.25, 1) 320ms both;
+}
+@keyframes ring-draw { from { stroke-dashoffset: 101; } }
+
+/* ---------- what's new ---------- */
+.news { display: grid; gap: 12px; }
+.news-pages { display: flex; gap: 16px; margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; overflow-x: auto; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.news-pages::-webkit-scrollbar { display: none; }
+.news-page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; display: grid; align-content: start; gap: 4px; }
+.news-page h3 { margin-top: 12px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.news-page p { min-height: 4.2em; line-height: 1.4; text-wrap: pretty; }
+.news-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.news-foot .btn { justify-self: end; min-width: 96px; }
+.news-dots { display: flex; gap: 6px; }
+.news-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: background-color 200ms var(--ease); }
+.news-dots .is-now { background: var(--accent); }
+
+/* ---------- demos (components/demos.tsx): keyframes end on the resting styles ---------- */
+.news-stage { border-radius: 16px; overflow: hidden; background: var(--surface-2); }
+/* a page swiped towards shows its first frame, and plays once it is the one in view */
+.news-page:not(.is-now) .demo, .news-page:not(.is-now) .demo * { animation-play-state: paused; }
+.demo { position: relative; height: 272px; overflow: hidden; }
+@keyframes demo-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes demo-out { from { opacity: 1; } }
+/* two texts in one place, the second taking over from the first at --d */
+.demo-swap { display: grid; justify-items: start; }
+.demo-swap > * { grid-area: 1 / 1; }
+.demo-swap > :first-child { opacity: 0; animation: demo-out 200ms ease var(--d) both; }
+.demo-swap > :last-child { animation: fade 200ms ease var(--d) both; }
+
+/* widget: 4 rows tall; it starts at 2, and the hand pulls its lower edge down */
+.demo-home { background: linear-gradient(160deg, light-dark(oklch(0.88 0.035 175), oklch(0.34 0.035 190)), light-dark(oklch(0.8 0.05 150), oklch(0.25 0.035 160))); }
+.demo-apps { position: absolute; inset: auto 24px 18px; display: grid; grid-template-columns: repeat(4, 40px); justify-content: space-between; row-gap: 16px; }
+.demo-apps i { height: 40px; border-radius: 12px; background: light-dark(oklch(1 0 0 / 0.5), oklch(1 0 0 / 0.13)); }
+.demo-widget {
+  position: absolute; inset: 20px 24px auto; height: 170px; padding: 12px 16px; color: #f3f9f4;
+  background: linear-gradient(135deg, #1f7a48, #00572d);
+  clip-path: inset(0 0 0 0 round 16px); /* the widget's own colours: android values/widget.xml */
+  animation: demo-land 420ms var(--ease) 80ms both, demo-taller 760ms cubic-bezier(0.77, 0, 0.175, 1) 1700ms both;
+}
+@keyframes demo-land { from { opacity: 0; transform: scale(0.94); } }
+@keyframes demo-taller { from { clip-path: inset(0 0 40px 0 round 16px); } }
+.demo-widget strong { display: flex; align-items: center; justify-content: space-between; height: 32px; padding-bottom: 6px; font-size: 13px; font-weight: 400; color: #bfe3cd; }
+.demo-widget .wordmark { width: 32px; color: #f3f9f4; }
+.demo-widget > span { position: relative; display: flex; justify-content: space-between; align-items: center; height: 28px; border-top: 1px solid #f3f9f424; font-size: 14px; animation: demo-rise 320ms var(--ease) var(--d) both; }
+/* the margin rule between the names and the times, as on the widget */
+.demo-widget > span > span { display: grid; align-items: center; width: 84px; height: 100%; padding-inline-start: 12px; border-inline-start: 1.5px solid #f0c27b; color: #bfe3cd; }
+.demo-widget em { position: absolute; inset-inline-start: 16px; top: 103px; font-style: normal; font-size: 12px; color: #bfe3cd; opacity: 0; animation: demo-more 1900ms linear both; }
+@keyframes demo-more { 0%, 35% { opacity: 0; } 45%, 90% { opacity: 1; } 100% { opacity: 0; } }
+.demo-hand { position: absolute; top: 186px; left: calc(50% - 14px); color: light-dark(oklch(0.24 0.012 150), #fff); filter: drop-shadow(0 2px 4px oklch(0 0 0 / 0.3)); opacity: 0; animation: demo-pull 1900ms linear 1150ms both; }
+@keyframes demo-pull {
+  0% { opacity: 0; transform: translateY(-16px); }
+  14%, 29% { opacity: 1; transform: translateY(-40px); animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
+  69%, 82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+
+/* auto-close: twelve hours go by in 2.2s, then the row lets go and the message comes up */
+.demo-auto { display: grid; justify-items: center; align-content: start; gap: 12px; padding: 14px 16px; }
+.demo-clock { width: 84px; height: 84px; stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+.demo-clock circle { fill: var(--surface); stroke: var(--line); }
+.demo-clock line { stroke: var(--muted); stroke-width: 2; }
+.demo-clock .demo-pin { fill: var(--accent); stroke: none; }
+.demo-clock .demo-hour { stroke: var(--text); stroke-width: 5; transform: rotate(600deg); animation: demo-hour 2200ms cubic-bezier(0.45, 0, 0.25, 1) 500ms both; }
+.demo-clock .demo-minute { stroke: var(--accent); stroke-width: 3.5; transform: rotate(4320deg); animation: demo-minute 2200ms cubic-bezier(0.45, 0, 0.25, 1) 500ms both; }
+@keyframes demo-hour { from { transform: rotate(240deg); } }
+@keyframes demo-minute { from { transform: rotate(0deg); } }
+.demo-shift { position: relative; width: 100%; flex-wrap: nowrap; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; --d: 2800ms; }
+.demo-shift > * { position: relative; }
+.demo-shift > .demo-shift-live { position: absolute; inset: 0; background: var(--accent-soft); opacity: 0; animation: demo-out 300ms ease 2800ms both; }
+.demo-count { height: 24px; line-height: 24px; overflow: hidden; opacity: 0; animation: demo-out 300ms ease 2800ms both; }
+.demo-count > span { display: grid; justify-items: end; transform: translateY(-288px); animation: demo-count 2200ms cubic-bezier(0.45, 0, 0.25, 1) 500ms both; }
+.demo-count i { font-style: normal; height: 24px; white-space: nowrap; }
+@keyframes demo-count { from { transform: none; } }
+.demo .demo-toast { width: 100%; padding-block: 8px; font-size: 13px; line-height: 1.35; animation: demo-rise 360ms var(--ease) 3150ms both; }
+.demo-toast > :first-child { flex: 1; }
+.demo-toast .toast-undo { min-height: 0; padding-inline: 8px; }
+
+/* reminder: the minute turns, and the notification drops in from the top with a short buzz */
+.demo-night { display: grid; justify-items: center; align-content: start; gap: 26px; padding: 44px 16px; color: oklch(0.95 0.006 150); background: radial-gradient(120% 90% at 50% 0%, oklch(0.36 0.06 165), oklch(0.2 0.03 170)); }
+.demo-time { justify-items: center; font-size: 46px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; --d: 800ms; }
+.demo-note { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 18px; background: oklch(0.98 0.004 150 / 0.94); color: oklch(0.21 0.012 150); animation: demo-drop 520ms var(--ease) 1150ms both, demo-buzz 260ms linear 1480ms; }
+.demo-note > :last-child { display: grid; font-size: 14px; }
+.demo-note strong { font-size: 15px; }
+.demo-note-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #00572d; color: #f3f9f4; flex: none; }
+@keyframes demo-drop { from { opacity: 0; transform: translateY(-120px); } }
+@keyframes demo-buzz { 20%, 60% { translate: -2px; } 40%, 80% { translate: 2px; } }
+
+/* backups: 7 days of copies; each lands on top and pushes the rest down, and the fold is after 5 */
+.demo-backups { display: grid; place-items: center; }
+.demo-pile { width: min(78%, 280px); height: 220px; overflow: hidden; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); }
+.demo-pile ul { animation: demo-pile 3080ms both 250ms; }
+/* seven hops, one row each, every hop easing out */
+@keyframes demo-pile {
+  0% { transform: translateY(-308px); animation-timing-function: var(--ease); }
+  14.28% { transform: translateY(-264px); animation-timing-function: var(--ease); }
+  28.57% { transform: translateY(-220px); animation-timing-function: var(--ease); }
+  42.85% { transform: translateY(-176px); animation-timing-function: var(--ease); }
+  57.14% { transform: translateY(-132px); animation-timing-function: var(--ease); }
+  71.42% { transform: translateY(-88px); animation-timing-function: var(--ease); }
+  85.71% { transform: translateY(-44px); animation-timing-function: var(--ease); }
+  100% { transform: none; }
+}
+.demo-pile li { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; font-size: 15px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.demo-pile li > span { flex: 1; color: var(--text); }
+.demo-pile li > :last-child { color: var(--accent); animation: demo-tick 260ms var(--ease) calc(var(--d) + 220ms) both; }
+@keyframes demo-tick { from { opacity: 0; transform: scale(0.6); } }
+
+/* report: the sheet of paper slides in, then the name and the phone are written on it */
+.demo-desk { display: grid; justify-items: center; padding-top: 26px; }
+.demo-paper { width: min(82%, 320px); height: 280px; padding: 20px; background: oklch(0.995 0.002 150); color: oklch(0.21 0.012 150); box-shadow: 0 10px 30px oklch(0.2 0.02 150 / 0.22); transform: rotate(-1.2deg); animation: demo-paper 560ms var(--ease) 100ms both; }
+@keyframes demo-paper { from { opacity: 0; transform: translateY(60px) rotate(1.5deg); } }
+.demo-write { display: block; width: fit-content; animation: demo-write 680ms cubic-bezier(0.45, 0, 0.25, 1) var(--d) both; }
+[dir="rtl"] strong.demo-write { animation-name: demo-write-rtl; }
+@keyframes demo-write { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px -4px -4px 0); } }
+@keyframes demo-write-rtl { from { clip-path: inset(-4px 0 -4px 100%); } to { clip-path: inset(-4px 0 -4px -4px); } }
+strong.demo-write { font-size: 21px; letter-spacing: -0.01em; }
+span.demo-write { font-size: 13px; color: oklch(0.48 0.012 150); }
+.demo-paper table { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 13px; }
+.demo-paper th, .demo-paper td { padding: 8px 0; text-align: start; border-bottom: 1px solid oklch(0.9 0.007 150); }
+.demo-paper th { color: oklch(0.48 0.012 150); font-size: 12px; }
+.demo-paper :is(th, td):last-child { text-align: end; }
 
 /* ---------- toast ---------- */
 .toast-host {
@@ -582,6 +768,12 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .update-text .field-error { font-weight: 400; }
 .upd-progress { font-size: 14px; font-weight: 600; color: var(--accent-text); padding-inline: 8px; white-space: nowrap; }
 .version-row { display: flex; align-items: center; gap: 12px; }
+/* a line that opens something: what it is, a hint, and a caret at the end */
+.link-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-top: 14px; border-top: 1px solid var(--line); text-align: start; }
+.link-row > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.link-row svg { flex: none; color: var(--muted); }
+.auto-backups { display: grid; gap: 4px; padding-top: 6px; }
+.auto-backups .list { margin-top: 8px; }
 /* side by side when they fit, one above the other when the labels are long (Arabic, large text) */
 .backup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .backup-actions .btn { flex: 1 1 150px; gap: 8px; }
@@ -619,8 +811,8 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 
 /* ---------- a phone held sideways: little height, so everything packs tighter ---------- */
 @media (orientation: landscape) and (max-height: 560px) {
-  .screen { --screen-pad: 6px; padding: 0 20px 12px; gap: 10px; }
-  .pick-bar { margin: auto -20px 0; padding-inline: 20px; }
+  .screen { --screen-pad: 6px; padding: 0 20px; gap: 10px; }
+  .pick-bar { margin-inline: -20px; padding-inline: 20px; }
   .top { min-height: 40px; }
   .top h1 { font-size: 20px; }
   .top p { font-size: 13px; }
@@ -644,5 +836,6 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
   *, *::before, *::after { transition-property: opacity, color, background-color, border-color, box-shadow !important; scroll-behavior: auto !important; }
   .btn:active, .icon-btn:active, .cal-day:active, .day-paid:active svg { transform: none !important; }
   .toast, .cal.from-next, .cal.from-prev { animation-name: fade !important; }
+  .demo, .demo *, .pencil-ring path { animation: none !important; } /* a demo is its last frame */
   .row-trace { display: none !important; } /* the ring that runs round a new row: its colour flash stays */
 }

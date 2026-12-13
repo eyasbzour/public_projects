@@ -27,15 +27,18 @@ export function isLive(e: Entry, now: number) {
   return m >= 0 && m <= 1440
 }
 
+/** Started and not ended: on the clock, or a clock-out someone forgot. */
+export const isOpen = (e: Entry) => !!e.start && !e.end && e.hours == null
+
 /**
  * The end "HH:MM" for a shift the auto-close cap has reached: still on the clock, and on it
  * longer than `maxHrs`. Null when the shift is closed, plain hours, not yet started, under
- * the cap, or the cap is a day or more (no end time can hold a day-long shift). The end wraps
- * past midnight like a real overnight clock-out.
+ * the cap, kept open by an Undo, or the cap is a day or more (no end time can hold a day-long
+ * shift). The end wraps past midnight like a real overnight clock-out.
  */
 export function autoCloseEnd(e: Entry, maxHrs: number, now: number): string | null {
-  if (!e.start || e.end || e.hours != null || !(maxHrs > 0) || maxHrs >= 24) return null
-  return minutesSinceStart(e, now) > maxHrs * 60 ? addHours(e.start, maxHrs) : null
+  if (!isOpen(e) || e.keepOpen || !(maxHrs > 0) || maxHrs >= 24) return null
+  return minutesSinceStart(e, now) > maxHrs * 60 ? addHours(e.start!, maxHrs) : null
 }
 
 /** Minutes from one time to another; an end before the start is on the next day. */

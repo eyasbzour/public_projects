@@ -29,7 +29,6 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -94,21 +93,19 @@ public class CapWorker extends Worker {
             .put("subMany", input.subMany)
             .put("subMore", input.subMore);
         JSONArray onClock = new JSONArray();
-        List<String> openNames = new ArrayList<>();
         for (CapWorkerLogic.OnClock entry : computation.onClock) {
             onClock.put(new JSONObject().put("name", entry.name).put("since", entry.since));
-            openNames.add(entry.name);
         }
         widget.put("onClock", onClock);
         writeText(new File(context.getFilesDir(), CapWorkerLogic.FILE_WIDGET_STATE), widget.toString());
         DaftarWidgetProvider.Companion.updateAll(context);
 
         if (computation.reminderMarker != null) {
-            maybeRemind(context, input.remindTitle, openNames, computation.reminderMarker);
+            maybeRemind(context, input.remindTitle, computation.reminderNames, computation.reminderMarker);
         }
     }
 
-    private void maybeRemind(Context context, String remindTitle, List<String> openNames, String reminderMarker) throws Exception {
+    private void maybeRemind(Context context, String remindTitle, List<String> names, String reminderMarker) throws Exception {
         File marker = new File(context.getFilesDir(), "remind-marker.txt");
         String posted = marker.exists() ? readText(marker).trim() : "";
         String markerDate = LocalDateTime.parse(reminderMarker).toLocalDate().toString();
@@ -123,8 +120,8 @@ public class CapWorker extends Worker {
             }
         }
 
-        String shown = String.join(", ", openNames.subList(0, Math.min(3, openNames.size())));
-        if (openNames.size() > 3) shown += " +" + (openNames.size() - 3);
+        String shown = String.join(", ", names.subList(0, Math.min(3, names.size())));
+        if (names.size() > 3) shown += " +" + (names.size() - 3);
         Intent open = new Intent(context, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(
             context, NOTIF_ID, open,

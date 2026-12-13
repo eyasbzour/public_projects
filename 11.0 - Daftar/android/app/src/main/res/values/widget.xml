@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The icon's ledger page (tools/icon/icon.html): its greens, its margin rule and its ink. -->
+    <color name="widget_green_light">#1F7A48</color>
+    <color name="widget_green">#00572D</color>
+    <color name="widget_text">#F3F9F4</color>
+    <color name="widget_muted">#BFE3CD</color>
+    <color name="widget_margin">#F0C27B</color>
+    <color name="widget_rule">#24F3F9F4</color>
+    <dimen name="widget_radius">16dp</dimen>
+    <!-- DaftarWidgetProvider works out from these how many rows fit. -->
+    <dimen name="widget_header_height">54dp</dimen>
+    <dimen name="widget_row_height">26dp</dimen>
+    <dimen name="widget_bottom">10dp</dimen>
+</resources>

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { daysAgoIso, employee, entry, isoOf, makeState, payment } from '../helpers/state.ts'
-import { dayRowLabel, escapeRegExp, fieldByLabel, gotoTab, longDateLabel, monthIndexOfIso, monthIndexOfLabel, monthLabel, seedState, storedState } from './helpers/seed.ts'
+import { dayRowLabel, escapeRegExp, fieldByLabel, gotoTab, listRow, longDateLabel, monthIndexOfIso, monthIndexOfLabel, monthLabel, openDialog, seedState, storedState } from './helpers/seed.ts'
 
 async function openPerson(page: Page, name: string) {
   await page.goto('/')
@@ -23,7 +23,7 @@ async function pickDay(page: Page, iso: string) {
     await head.getByRole('button', { name: step }).click()
   }
   await expect(label).toHaveText(target)
-  await page.locator('dialog[open]').getByRole('button', { name: new RegExp(escapeRegExp(longDateLabel(iso))) }).click()
+  await openDialog(page).getByRole('button', { name: new RegExp(escapeRegExp(longDateLabel(iso))) }).click()
 }
 
 test('Add entry across multiple picked days creates an entry on each', async ({ page }) => {
@@ -39,9 +39,9 @@ test('Add entry across multiple picked days creates an entry on each', async ({ 
   // The picker starts on today (already picked); add the two days before it.
   await pickDay(page, picked[0])
   await pickDay(page, picked[1])
-  await page.locator('dialog[open]').getByRole('radio', { name: 'Hours only' }).click()
+  await openDialog(page).getByRole('radio', { name: 'Hours only' }).click()
   await fieldByLabel(page, 'Hours').locator('input').fill('4')
-  await page.locator('dialog[open]').getByRole('button', { name: 'Save 3 entries' }).click()
+  await openDialog(page).getByRole('button', { name: 'Save 3 entries' }).click()
 
   const dates = (await storedState(page)).entries.filter((e) => e.empId === 'e1').map((e) => e.date).sort()
   expect(dates).toEqual([...picked, daysAgoIso(10)].sort())
@@ -54,12 +54,12 @@ test('Add entry across multiple picked days creates an entry on each', async ({ 
   if (lastMonthPicks.length > 0) {
     await page.getByRole('radio', { name: 'Last month' }).click()
     for (const iso of lastMonthPicks) {
-      await expect(page.locator('li.day-line').filter({ hasText: dayRowLabel(iso) })).toContainText('4h')
+      await expect(listRow(page, dayRowLabel(iso))).toContainText('4h')
     }
   }
   await page.getByRole('radio', { name: 'Month', exact: true }).click()
   for (const iso of inMonth(thisMonthIndex)) {
-    await expect(page.locator('li.day-line').filter({ hasText: dayRowLabel(iso) })).toContainText('4h')
+    await expect(listRow(page, dayRowLabel(iso))).toContainText('4h')
   }
 })
 
@@ -97,11 +97,11 @@ test('marking a day paid via its round checkbox settles it', async ({ page }) =>
   await openPerson(page, 'Rami')
 
   await page.getByRole('button', { name: 'Mark as paid' }).click()
-  const confirm = page.locator('dialog[open]').filter({ hasText: 'as paid (' })
+  const confirm = openDialog(page).filter({ hasText: 'as paid (' })
   await expect(confirm).toContainText('160')
   await confirm.getByRole('button', { name: 'Mark as paid' }).click()
 
-  await expect(page.locator('button.day-paid')).toHaveAttribute('aria-label', 'Mark as unpaid')
+  await expect(page.getByRole('button', { name: 'Mark as unpaid' })).toBeVisible()
   await expect(page.locator('.ledger')).toContainText('160')
 })
 
@@ -115,10 +115,10 @@ test("editing a paid day's hours shows the owed delta", async ({ page }) => {
   }))
   await openPerson(page, 'Rami')
 
-  await page.locator('button.day-row').click()
-  await page.locator('dialog[open]').locator('button.entry-row').click()
+  await page.getByRole('button', { name: dayRowLabel(today) }).click()
+  await openDialog(page).getByRole('button', { name: '8h' }).click()
   await fieldByLabel(page, 'Hours').locator('input').fill('9')
-  await page.locator('dialog[open]').getByRole('button', { name: 'Save' }).click()
+  await openDialog(page).getByRole('button', { name: 'Save' }).click()
 
   const changed = page.locator('.paid-changed')
   await expect(changed).toContainText('owed')

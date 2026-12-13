@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { daysAgoIso, employee, entry, isoOf, makeState } from '../helpers/state.ts'
-import { fieldByLabel, gotoTab, seedRaw, seedState, STORAGE_KEY } from './helpers/seed.ts'
+import { fieldByLabel, gotoTab, listRow, seedRaw, seedState, STORAGE_KEY } from './helpers/seed.ts'
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = []
@@ -54,13 +54,12 @@ test('an old-shape save migrates: people and time intact, new settings defaulted
   await gotoTab(page, 'Employees')
   await expect(page.getByRole('button', { name: /Rami/ })).toBeVisible()
   await page.getByRole('button', { name: /Rami/ }).click()
-  await expect(page.locator('li.day-line')).toContainText('8h')
+  await expect(page.getByRole('listitem')).toContainText('8h')
 
   await gotoTab(page, 'Settings')
   await expect(fieldByLabel(page, 'Business name').locator('input')).toHaveValue('')
   await expect(fieldByLabel(page, 'Business phone').locator('input')).toHaveValue('')
-  await expect(fieldByLabel(page, 'Auto-close shifts after').locator('input')).toHaveValue('0')
-  await expect(fieldByLabel(page, 'Remind about open shifts at').locator('button.time-field')).toContainText('Not set')
+  await expect(fieldByLabel(page, 'Auto-close shifts after').locator('input')).toHaveAttribute('placeholder', 'Off')
   expect(errors).toEqual([])
 })
 
@@ -73,6 +72,6 @@ test('a seeded state with a today entry shows its hours on the Today screen', as
     entries: [entry({ id: 'x1', empId: 'e1', date: isoOf(new Date()), hours: 8 })],
   }))
   await page.goto('/')
-  await expect(page.locator('li.clock-row').filter({ hasText: 'Rami' })).toContainText('8h today')
+  await expect(listRow(page, 'Rami')).toContainText('8h today')
   expect(errors).toEqual([])
 })

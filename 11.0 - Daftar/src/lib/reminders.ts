@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { syncBackground } from './background'
 import { translator } from './i18n'
 import type { State } from './types'
+import { widgetStrings } from './widget'
 
 /**
  * Keeps the still-on-the-clock reminder working. The posting itself is the Android background
@@ -25,6 +26,5 @@ export async function syncReminders(state: State) {
       if (perm.display === 'prompt') await LocalNotifications.requestPermissions()
     }
   } catch { /* denied or unavailable: the worker simply posts nothing */ }
-  const t = translator(state.settings.lang)
-  await syncBackground(state, t('remind.title'), { none: t('widget.none'), many: t('widget.many'), more: t('widget.more') })
+  await syncBackground(state, translator(state.settings.lang)('remind.title'), widgetStrings(state))
 }

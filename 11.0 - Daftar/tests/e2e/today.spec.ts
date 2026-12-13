@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test'
-import { addHoursHM, employee, entry, hmOf, isoOf, makeState, minutesAgo } from '../helpers/state.ts'
-import { seedState, storedState } from './helpers/seed.ts'
+import { addHoursHM, daysAgoIso, employee, entry, hmOf, isoOf, makeState, minutesAgo } from '../helpers/state.ts'
+import { listRow, seedState, storedState, toast } from './helpers/seed.ts'
 
 const rowFor = (page: import('@playwright/test').Page, name: string) =>
-  page.locator('li.clock-row').filter({ hasText: name })
+  listRow(page, name)
 
 test('clock in puts the person on shift with a since time and timer', async ({ page }) => {
   await seedState(page, makeState({
@@ -32,9 +32,9 @@ test('clock out after a few minutes shows the duration and takes them off shift'
   await rowFor(page, 'Rami').getByRole('button', { name: 'Clock out' }).click()
 
   // The toast carries the kept duration; the exact minute depends on when the click lands.
-  const toast = page.locator('.toast')
-  await expect(toast).toContainText(/Rami clocked out · \d+m/)
-  await expect(toast).not.toContainText('under a minute')
+  const message = toast(page)
+  await expect(message).toContainText(/Rami clocked out · \d+m/)
+  await expect(message).not.toContainText('under a minute')
   await expect(page.getByRole('heading', { name: 'On shift' })).toHaveCount(0)
   await expect(rowFor(page, 'Rami').getByRole('button', { name: 'Clock in' })).toBeVisible()
 })
@@ -71,6 +71,27 @@ test('auto-close on load closes a shift past the cap at start + cap', async ({ p
 
   await expect.poll(async () => (await storedState(page)).entries.find((e) => e.id === 'x1')?.end).toBe(endHM)
   await expect(rowFor(page, 'Rami').getByRole('button', { name: 'Clock out' })).toHaveCount(0)
+})
+
+test('auto-close says what it closed, and Undo keeps the shift open for good', async ({ page }) => {
+  await seedState(page, makeState({
+    settings: { rate: 20, autoOutHrs: 8 },
+    employees: [employee({ id: 'e1', name: 'Rami' })],
+    entries: [entry({ id: 'x1', empId: 'e1', date: daysAgoIso(40), start: '08:00' })],
+  }))
+  await page.goto('/')
+  const end = async () => (await storedState(page)).entries.find((e) => e.id === 'x1')?.end
+  const message = toast(page)
+  await expect(message).toContainText("Rami's shift from")
+  await expect(message).toContainText('closed at 8h')
+  expect(await end()).toBe('16:00')
+
+  await message.getByRole('button', { name: 'Undo' }).click()
+  expect(await end()).toBeUndefined()
+  await page.reload()
+  await expect(rowFor(page, 'Rami')).toBeVisible()
+  await expect(message).toHaveCount(0)
+  expect(await end()).toBeUndefined()
 })
 
 test('auto-close control: with the cap off (0) the same open shift stays open', async ({ page }) => {

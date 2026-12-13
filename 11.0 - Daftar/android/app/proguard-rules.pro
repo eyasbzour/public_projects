@@ -25,3 +25,7 @@
 -keep class app.daftar.timecard.CapWorker { *; }
 -keep class app.daftar.timecard.DaftarBackgroundPlugin { *; }
 -keep class app.daftar.timecard.DaftarWidgetProvider { *; }
+
+# WorkManager opens its Room database through this constructor as the app starts. Room 2.6's own
+# rule keeps the class but not the constructor, and without it the release build crashes on opening.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }

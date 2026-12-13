@@ -4,32 +4,47 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/widget_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Daftar"
-        android:textColor="#FFFFFF"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/widget_header_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
 
-    <TextView
-        android:id="@+id/widget_sub"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="No one on the clock"
-        android:textColor="#BFE3CD"
-        android:textSize="12sp" />
+        <ImageView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/widget_wordmark" />
 
-    <TextView
-        android:id="@+id/widget_lines"
-        android:layout_width="wrap_content"
+        <TextView
+            android:id="@+id/widget_sub"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_muted"
+            android:textSize="13sp" />
+
+    </LinearLayout>
+
+    <!-- Filled by DaftarWidgetProvider; the blank lines are what the widget picker shows. -->
+    <LinearLayout
+        android:id="@+id/widget_rows"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="#FFFFFF"
-        android:textSize="13sp" />
+        android:orientation="vertical">
+
+        <include layout="@layout/widget_row" />
+
+        <include layout="@layout/widget_row" />
+
+    </LinearLayout>
 
 </LinearLayout>

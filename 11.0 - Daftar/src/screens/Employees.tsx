@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeftIcon, CheckCircleIcon, CircleDashedIcon, CircleIcon, ExportIcon, FileCsvIcon, FilePdfIcon, FileXlsIcon, PencilSimpleIcon, PlusIcon, ShareNetworkIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useFmt } from '../lib/i18n'
 import { defaultRate, ownRate, perKey, rateOf, summarize, type DayRow } from '../lib/pay'
@@ -7,9 +7,11 @@ import { deleteEmployee, getState, saveSettings, restoreEmployee, markPaid, pars
 import { type EmpSort, type Employee } from '../lib/types'
 import { matchesSearch, sortByName } from '../lib/names'
 import { ConfirmSheet, Sheet } from '../components/Sheet'
-import { Empty, Field, SearchField, Segmented } from '../components/ui'
+import { Empty, Field, PickBox, SearchField, Segmented, SelectToggle } from '../components/ui'
 import { PeriodPicker, periodWords, usePeriod } from '../components/PeriodPicker'
 import { useBack, useNow } from '../components/hooks'
+import { PencilRing } from '../components/Guide'
+import { guidePerson, useGuide } from '../lib/guide'
 import { Picker } from '../components/pickers/Picker'
 import { AddEntrySheet, DaySheet } from './Day'
 import { showToast } from '../components/toast'
@@ -28,6 +30,8 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
   const [q, setQ] = useState('')
   const [adding, setAdding] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const guide = useGuide()
+  const guided = guide === 'see' ? guidePerson(sortByName(employees, f.locale), entries) : undefined
   const [newId, setNewId] = useState<string | null>(null)
   // ticking people to pay, unpay, edit or delete several at once; null while not choosing
   const [picked, setPicked] = useState<Set<string> | null>(null)
@@ -93,6 +97,7 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
   }
   const pick = (ids: string[], on: boolean) => setPicked((p) => { const next = new Set(p); for (const id of ids) if (on) next.add(id); else next.delete(id); return next })
   useBack(picked != null, () => setPicked(null))
+  const picking = picked ? ' is-picking' : ''
   const peopleN = (n: number) => (n === 1 ? t('emp.count1') : t('emp.count', { n }))
   // counts inside a sentence: Arabic words one, two, 3 to 10 and 11 up differently
   const daysN = (n: number) => t(n === 1 ? 'n.day1' : n === 2 ? 'n.day2' : n <= 10 ? 'n.daysFew' : 'n.daysMany', { n })
@@ -124,7 +129,7 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
           {employees.length > 0 && (
             <button className="btn btn-secondary btn-small" onClick={() => setExporting(true)}><ExportIcon size={18} />{t('emp.exportAll')}</button>
           )}
-          <button className="icon-btn icon-btn-accent" aria-label={t('emp.add')} onClick={() => setAdding(true)}><PlusIcon size={20} weight="bold" /></button>
+          <button className="icon-btn icon-btn-accent" aria-label={t('emp.add')} onClick={() => setAdding(true)}><PlusIcon size={20} weight="bold" />{guide === 'add' && employees.length > 0 && <PencilRing pad={3} />}</button>
         </div>
       </header>
 
@@ -132,41 +137,45 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
         <Empty
           title={t('emp.none')}
           hint={t('emp.noneHint')}
-          action={<button className="btn btn-primary" onClick={() => setAdding(true)}><PlusIcon size={18} />{t('emp.add')}</button>}
+          action={<button className="btn btn-primary" onClick={() => setAdding(true)}><PlusIcon size={18} />{t('emp.add')}{guide === 'add' && <PencilRing />}</button>}
         />
       ) : (
         <>
           <div className="sticky-search"><SearchField value={q} onChange={setQ} placeholder={t('emp.search')} /></div>
           {/* with a few people, a quiet line over the list: how many, and a sort that stays as chosen */}
           {employees.length >= 2 && shown.length > 0 && (
-            <div className="list-head">
-              {/* All ticks the people the search shows, or clears them once all are ticked */}
-              {picked && shown.length > 1 && (
-                <label className="pick-all">
-                  <input type="checkbox" checked={shown.every((e) => picked.has(e.id))} onChange={(x) => pick(shown.map((e) => e.id), x.target.checked)} />
-                  {t('pick.all')}
-                </label>
-              )}
-              <span>{picked ? t('bulk.picked', { n: picked.size }) : employees.length >= 3 && peopleN(shown.length)}</span>
-              <button className="btn btn-secondary btn-small" onClick={() => setPicked(picked ? null : new Set())}>{picked ? t('common.cancel') : t('today.select')}</button>
-              {employees.length >= 3 && !picked && <Picker className="picker-sort" value={sort} onChange={(v) => saveSettings({ empSort: v as EmpSort })} title={t('emp.sort')}
-                options={[{ value: 'name', label: t('emp.sortName') }, { value: 'pay', label: t('emp.sortPay') }, { value: 'recent', label: t('emp.sortRecent') }]} />}
+            <div className={`list-head${picking}`}>
+              <div className="list-head-swap">
+                <div className="when-picking">
+                  {/* All ticks the people the search shows, or clears them once all are ticked */}
+                  {shown.length > 1 && (
+                    <label className="pick-all">
+                      <input type="checkbox" checked={shown.every((e) => picked?.has(e.id))} onChange={(x) => pick(shown.map((e) => e.id), x.target.checked)} />
+                      {t('pick.all')}
+                    </label>
+                  )}
+                  <span>{t('bulk.picked', { n: picked?.size ?? 0 })}</span>
+                </div>
+                {employees.length >= 3 && (
+                  <div className="when-not">
+                    <span>{peopleN(shown.length)}</span>
+                    <span className="spacer" />
+                    <Picker className="picker-sort" value={sort} onChange={(v) => saveSettings({ empSort: v as EmpSort })} title={t('emp.sort')}
+                      options={[{ value: 'name', label: t('emp.sortName') }, { value: 'pay', label: t('emp.sortPay') }, { value: 'recent', label: t('emp.sortRecent') }]} />
+                  </div>
+                )}
+              </div>
+              <SelectToggle picking={picked != null} onClick={() => setPicked(picked ? null : new Set())} />
             </div>
           )}
           {shown.length === 0 && <p className="muted pad">{t('emp.noMatch', { q })}</p>}
-          {shown.length > 0 && <ul className="list">
-            {shown.map((e) => {
+          {shown.length > 0 && <ul className={`list${picking}`}>
+            {shown.map((e, i) => {
               const r = sums.get(e.id)!
               return (
                 <li key={e.id} id={`emp-${e.id}`} className={e.id === newId ? 'is-new' : undefined}>
-                  {picked ? (
-                    <label className="emp-row clock-pick">
-                      <input type="checkbox" checked={picked.has(e.id)} onChange={(x) => pick([e.id], x.target.checked)} />
-                      <span className="emp-main"><span className="emp-name" dir="auto">{e.name}</span></span>
-                      <span className="emp-figs num"><span>{f.money(r.pay)}</span><span className="muted">{f.hm(r.minutes)} {when}</span></span>
-                    </label>
-                  ) : (
-                  <button className="emp-row" onClick={() => onOpen(e.id)}>
+                  <PickBox label={`${e.name}, ${f.money(r.pay)}, ${f.hm(r.minutes)} ${when}`} checked={picked?.has(e.id) ?? false} onChange={(on) => pick([e.id], on)} />
+                  <button className="emp-row" inert={picked != null} onClick={() => onOpen(e.id)}>
                     <span className="emp-main">
                       <span className="emp-name" dir="auto">{e.name}</span>
                       <span className="emp-sub">
@@ -178,13 +187,9 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
                       <span>{f.money(r.pay)}</span>
                       <span className="muted">{f.hm(r.minutes)} {when}</span>
                     </span>
+                    {e === guided && <PencilRing pad={-6} />}
                   </button>
-                  )}
-                  {e.id === newId && (
-                    <svg className="row-trace" aria-hidden="true">
-                      <rect width="100%" height="100%" rx="8" pathLength={100} />
-                    </svg>
-                  )}
+                  {e.id === newId && <RowTrace first={i === 0} last={i === shown.length - 1} />}
                 </li>
               )
             })}
@@ -192,18 +197,16 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
         </>
       )}
 
-      {picked && (
-        <div className="pick-bar">
-          {picked.size === 0 ? <span className="muted">{t('bulk.hint')}</span> : (
+      <div className={`pick-bar${picked ? ' is-on' : ''}`}>
+        {picked && (picked.size === 0 ? <span className="muted">{t('bulk.hint')}</span> : (
             <>
               <button className="btn btn-primary" onClick={() => askFor('pay')}>{t('bulk.pay')}</button>
               <button className="btn btn-secondary" onClick={() => askFor('unpay')}>{t('bulk.unpay')}</button>
               <button className="btn btn-secondary" onClick={() => { const ids = chosen.map((e) => e.id); setEditTotal(ids.length); setEditQueue(ids); setPicked(null) }}>{t('common.edit')}</button>
               <button className="btn btn-danger" onClick={() => askFor('delete')}>{t('common.delete')}</button>
             </>
-          )}
-        </div>
-      )}
+          ))}
+      </div>
       <ConfirmSheet
         open={asking && ask === 'delete'}
         title={t('emp.delete')}
@@ -240,6 +243,30 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
       <ExportAllSheet open={exporting} onClose={() => setExporting(false)} />
     </>
   )
+}
+
+/**
+ * The line that runs once round a person just added, on the row's own border: the list's rounded
+ * corners where the row is first or last, square ones where it meets its neighbours.
+ */
+function RowTrace({ first, last }: { first: boolean; last: boolean }) {
+  const ref = useRef<SVGSVGElement>(null)
+  const [d, setD] = useState('')
+  useLayoutEffect(() => {
+    const svg = ref.current!
+    const row = svg.parentElement!
+    const size = new ResizeObserver(() => {
+      const { width: w, height: h } = svg.getBoundingClientRect()
+      const r = parseFloat(getComputedStyle(row.parentElement!).borderTopLeftRadius) - 0.5 // the middle of the 1px border
+      const top = first ? r : 0
+      const end = last ? r : 0
+      // starts a little in from the corner and ends 1px past the start, so no gap shows where they meet
+      setD(`M${r} 0H${w - top}a${top} ${top} 0 0 1 ${top} ${top}V${h - end}a${end} ${end} 0 0 1 ${-end} ${end}H${end}a${end} ${end} 0 0 1 ${-end} ${-end}V${top}a${top} ${top} 0 0 1 ${top} ${-top}H${r + 1}`)
+    })
+    size.observe(row)
+    return () => size.disconnect()
+  }, [first, last])
+  return <svg ref={ref} className="row-trace" aria-hidden="true"><path d={d} pathLength={100} /></svg>
 }
 
 /** What the paid check is about to do: settle a day, clear its mark, or settle a changed day at its new pay. */

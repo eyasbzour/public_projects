@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { daysAgoIso, employee, entry, makeState } from '../helpers/state.ts'
-import { gotoTab, seedState, sharedTexts, stubShareApis } from './helpers/seed.ts'
+import { gotoTab, openDialog, seedState, sharedTexts, stubShareApis } from './helpers/seed.ts'
 
 const BIZ = 'Acme Co'
 const BIZ_PHONE = '0599 555 123'
@@ -61,7 +61,7 @@ async function seed(page: Page) {
 }
 
 const formatRow = (page: Page, label: string) =>
-  page.locator('dialog[open] .format-row').filter({ hasText: label })
+  openDialog(page).getByRole('button', { name: label })
 
 test.beforeEach(async ({ page }) => {
   await seed(page)

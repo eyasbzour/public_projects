@@ -6,7 +6,7 @@ import pkg from '../../../package.json' with { type: 'json' }
 // load (see vite.config.ts `define`), so they must exist before the module is imported. Derive
 // them from package.json the same way vite.config.ts does, so a version bump can't rot this test.
 const repo = pkg.repository.replace(/^github:/, '')
-const g = globalThis as Record<string, string>
+const g = globalThis as unknown as Record<string, string>
 g.__APP_VERSION__ = pkg.version
 g.__UPDATE_REPO__ = repo
 

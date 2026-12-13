@@ -38,11 +38,15 @@ public final class CapWorkerLogic {
         public final String subNone;
         public final String subMany;
         public final String subMore;
+        /** Half-day marks for 12-hour times; both empty on a 24-hour clock. */
+        public final String am;
+        public final String pm;
         public final Map<String, String> employeeNames;
         public final List<EntryInput> entries;
 
         public SnapshotInput(double capHrs, String remindAt, String remindTitle, String subNone,
-                             String subMany, String subMore, Map<String, String> employeeNames,
+                             String subMany, String subMore, String am, String pm,
+                             Map<String, String> employeeNames,
                              List<EntryInput> entries) {
             this.capHrs = capHrs;
             this.remindAt = remindAt;
@@ -50,6 +54,8 @@ public final class CapWorkerLogic {
             this.subNone = subNone;
             this.subMany = subMany;
             this.subMore = subMore;
+            this.am = am;
+            this.pm = pm;
             this.employeeNames = employeeNames;
             this.entries = entries;
         }
@@ -62,14 +68,18 @@ public final class CapWorkerLogic {
         public final String start;
         public final String end;
         public final boolean hasHours;
+        /** An auto-close of this shift was undone: the cap leaves it alone. */
+        public final boolean keepOpen;
 
-        public EntryInput(String id, String empId, String date, String start, String end, boolean hasHours) {
+        public EntryInput(String id, String empId, String date, String start, String end,
+                          boolean hasHours, boolean keepOpen) {
             this.id = id;
             this.empId = empId;
             this.date = date;
             this.start = start;
             this.end = end;
             this.hasHours = hasHours;
+            this.keepOpen = keepOpen;
         }
     }
 
@@ -96,12 +106,15 @@ public final class CapWorkerLogic {
     public static final class Computation {
         public final List<Closure> closures;
         public final List<OnClock> onClock;
+        /** Who the reminder is about: on the clock since before its time, not clocked in after it. */
+        public final List<String> reminderNames;
         /** Null = don't post a reminder; otherwise the marker string to compare/write. */
         public final String reminderMarker;
 
-        public Computation(List<Closure> closures, List<OnClock> onClock, String reminderMarker) {
+        public Computation(List<Closure> closures, List<OnClock> onClock, List<String> reminderNames, String reminderMarker) {
             this.closures = closures;
             this.onClock = onClock;
+            this.reminderNames = reminderNames;
             this.reminderMarker = reminderMarker;
         }
     }
@@ -130,7 +143,8 @@ public final class CapWorkerLogic {
                 e.optString("date"),
                 e.optString("start", ""),
                 e.optString("end", ""),
-                e.has("hours") && !e.isNull("hours")
+                e.has("hours") && !e.isNull("hours"),
+                e.optBoolean("keepOpen", false)
             ));
         }
 
@@ -141,14 +155,25 @@ public final class CapWorkerLogic {
             snap.optString("subNone", ""),
             snap.optString("subMany", ""),
             snap.optString("subMore", ""),
+            snap.optString("am", ""),
+            snap.optString("pm", ""),
             names,
             entryList
         );
     }
 
+    /** "HH:mm" as the app shows it: unchanged on a 24-hour clock, "8:05 PM" when there are half-day marks. */
+    static String displayTime(LocalTime time, String am, String pm) {
+        if (am == null || am.isEmpty()) return time.format(HHMM);
+        int h = time.getHour();
+        int m = time.getMinute();
+        return (h % 12 == 0 ? 12 : h % 12) + ":" + (m < 10 ? "0" : "") + m + "\u00A0" + (h >= 12 ? pm : am);
+    }
+
     public static Computation compute(SnapshotInput in, LocalDateTime now) {
         List<Closure> closures = new ArrayList<>();
         List<OnClock> onClock = new ArrayList<>();
+        List<LocalDateTime> startedAt = new ArrayList<>(); // in step with onClock
 
         if (in.entries != null) {
             for (EntryInput e : in.entries) {
@@ -164,16 +189,18 @@ public final class CapWorkerLogic {
                 }
                 long ageMin = Duration.between(startDt, now).toMinutes();
                 if (ageMin < 0) continue;
-                if (in.capHrs > 0 && in.capHrs < MAX_CAP_HOURS && ageMin > in.capHrs * 60) {
+                if (!e.keepOpen && in.capHrs > 0 && in.capHrs < MAX_CAP_HOURS && ageMin > in.capHrs * 60) {
                     String closureEnd = startDt.plusMinutes(Math.round(in.capHrs * 60)).format(HHMM);
                     closures.add(new Closure(e.id, closureEnd));
                 } else if (ageMin <= LIVE_WINDOW_MINUTES) {
                     String name = in.employeeNames == null ? "?" : in.employeeNames.getOrDefault(e.empId, "?");
-                    onClock.add(new OnClock(name, start));
+                    onClock.add(new OnClock(name, displayTime(startDt.toLocalTime(), in.am, in.pm)));
+                    startedAt.add(startDt);
                 }
             }
         }
 
+        List<String> reminderNames = new ArrayList<>();
         String reminderMarker = null;
         String remindAt = in.remindAt == null ? "" : in.remindAt;
         if (!remindAt.isEmpty() && !onClock.isEmpty()) {
@@ -186,11 +213,14 @@ public final class CapWorkerLogic {
             if (at != null) {
                 if (now.isBefore(at)) at = at.minusDays(1); // a late-evening reminder's window runs past midnight
                 if (!now.isAfter(at.plusHours(REMINDER_WINDOW_HOURS))) {
-                    reminderMarker = at.toString();
+                    for (int i = 0; i < onClock.size(); i++) {
+                        if (!startedAt.get(i).isAfter(at)) reminderNames.add(onClock.get(i).name);
+                    }
+                    if (!reminderNames.isEmpty()) reminderMarker = at.toString();
                 }
             }
         }
 
-        return new Computation(closures, onClock, reminderMarker);
+        return new Computation(closures, onClock, reminderNames, reminderMarker);
     }
 }

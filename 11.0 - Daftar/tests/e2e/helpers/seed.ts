@@ -42,7 +42,7 @@ export async function storedState(page: Page): Promise<State> {
 }
 
 export async function gotoTab(page: Page, tab: 'Today' | 'Calendar' | 'Employees' | 'Settings') {
-  await page.locator('nav.tabs').getByRole('button', { name: tab }).click()
+  await page.getByRole('navigation').getByRole('button', { name: tab }).click()
 }
 
 /** The <label class="field"> whose visible label is exactly `label` (hints may mention the word too). */
@@ -58,17 +58,17 @@ export async function pickTime(page: Page, label: string, hm: string, opts: { cl
   const clock12 = opts.clock12 ?? true
   const [hStr, mStr] = hm.split(':')
   const h = Number(hStr)
-  await fieldByLabel(page, label).locator('button.time-field').click()
+  await fieldByLabel(page, label).getByRole('button').click()
   // The wheel sheet nested in the form's sheet: target it specifically (by its Hours listbox) so
   // waiting for it to hide isn't fooled by the form dialog that stays open underneath.
-  const dialog = page.locator('dialog[open]').filter({ has: page.getByRole('listbox', { name: 'Hours' }) })
+  const dialog = openDialog(page).filter({ has: page.getByRole('listbox', { name: 'Hours' }) })
   const hourText = clock12 ? String(h % 12 || 12) : String(h).padStart(2, '0')
   // Element clicks, not Playwright clicks: scrolling a row into view fights the wheel's own
   // scroll-snapping (the container scrolls, rows pass, and the readout ends up elsewhere).
-  await dialog.getByRole('listbox', { name: 'Hours' }).getByRole('option', { name: hourText, exact: true }).evaluate((el) => el.click())
-  await dialog.getByRole('listbox', { name: 'Minutes' }).getByRole('option', { name: mStr.padStart(2, '0'), exact: true }).evaluate((el) => el.click())
+  await dialog.getByRole('listbox', { name: 'Hours' }).getByRole('option', { name: hourText, exact: true }).evaluate((el: HTMLElement) => el.click())
+  await dialog.getByRole('listbox', { name: 'Minutes' }).getByRole('option', { name: mStr.padStart(2, '0'), exact: true }).evaluate((el: HTMLElement) => el.click())
   if (clock12) {
-    await dialog.getByRole('listbox', { name: 'AM/PM' }).getByRole('option', { name: h >= 12 ? 'PM' : 'AM', exact: true }).evaluate((el) => el.click())
+    await dialog.getByRole('listbox', { name: 'AM/PM' }).getByRole('option', { name: h >= 12 ? 'PM' : 'AM', exact: true }).evaluate((el: HTMLElement) => el.click())
   }
   const expected = clock12 ? `${h % 12 || 12}:${mStr.padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}` : `${String(h).padStart(2, '0')}:${mStr.padStart(2, '0')}`
   await expect.poll(async () => (await dialog.locator('.time-readout').innerText()).replace(/\u00A0/g, ' ')).toBe(expected)
@@ -157,4 +157,10 @@ export async function openCalendarDay(page: Page, iso: string) {
 }
 
 /** The currently open sheet dialog (sheets are native <dialog> elements). */
-export const openDialog = (page: Page) => page.locator('dialog[open]')
+export const openDialog = (page: Page) => page.getByRole('dialog')
+
+/** The message at the bottom of the screen, with its Undo if it has one. */
+export const toast = (page: Page) => page.getByRole('status')
+
+/** A row of a list, by any text in it. */
+export const listRow = (page: Page, text: string) => page.getByRole('listitem').filter({ hasText: text })

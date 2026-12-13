@@ -1,7 +1,7 @@
 // Renders tools/icon/icon.html (the word دَفْتَر, centred on its ink) into every icon Daftar ships: the Android launcher icons (legacy,
-// round and both adaptive layers) per density, the web favicon, the in-app wordmark and docs/icon.png for the README. Uses installed Chrome (CHROME overrides the path).
+// round and both adaptive layers) per density, the web favicon and docs/icon.png for the README. Uses installed Chrome (CHROME overrides the path).
 //   node tools/icon/render.mjs
-import { chromium } from 'playwright-core'
+import { chromium } from '@playwright/test'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -21,12 +21,10 @@ for (const [d, k] of Object.entries(densities)) {
 }
 jobs.push({ mode: 'icon', w: 512, out: join(root, 'docs', 'icon.png') })
 jobs.push({ mode: 'icon', w: 64, out: join(root, 'public', 'favicon.png') })
-// in-app wordmark, 3x its 64x30 CSS box
-jobs.push({ mode: 'wordmark', w: 192, h: 90, out: join(root, 'public', 'wordmark.png') })
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
 for (const j of jobs) {
-  const p = await browser.newPage({ viewport: { width: Math.round(j.w), height: Math.round(j.h ?? j.w) } })
+  const p = await browser.newPage({ viewport: { width: Math.round(j.w), height: Math.round(j.w) } })
   await p.goto(`${page}#${j.mode}`)
   await p.waitForFunction(() => document.body.dataset.ready === '1')
   // the background layer has no word, so the font is never requested there

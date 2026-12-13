@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { autoBackupName, backupJson, parseAutoBackupName, readBackup } from './backup'
-import { AUTO_BACKUPS_DIR } from './nativeFiles'
+import { AUTO_BACKUPS_DIR, readPrivateText } from './nativeFiles'
 import type { State } from './types'
 
 const KEEP = 5
@@ -29,11 +29,12 @@ export async function listAutoBackups(): Promise<AutoBackup[]> {
 
 /**
  * Saves an automatic backup if the newest one is old, then drops all but the newest few.
+ * An empty notebook is not saved: if the data were ever lost, blank copies would push the good ones out.
  * Kept in app-private storage: invisible to other apps, and only Daftar itself lists it.
  * Failures are swallowed: an automatic copy must never get in the way of using the app.
  */
 export async function maybeAutoBackup(state: State, version: string, now = new Date()) {
-  if (!Capacitor.isNativePlatform()) return
+  if (!Capacitor.isNativePlatform() || (!state.employees.length && !state.entries.length)) return
   try {
     const autos = await listAutoBackups()
     if (autos[0] && now.getTime() - autos[0].at < DAY_MS) {
@@ -57,6 +58,5 @@ export async function maybeAutoBackup(state: State, version: string, now = new D
 
 /** Reads one automatic backup back through the same checks as a saved file. */
 export async function readAutoBackup(name: string) {
-  const text = await Filesystem.readFile({ path: `${AUTO_BACKUPS_DIR}/${name}`, directory: Directory.Data, encoding: Encoding.UTF8 })
-  return readBackup(String(text))
+  return readBackup(await readPrivateText(`${AUTO_BACKUPS_DIR}/${name}`))
 }

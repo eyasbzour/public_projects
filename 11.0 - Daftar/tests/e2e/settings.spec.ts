@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { employee, makeState } from '../helpers/state.ts'
-import { fieldByLabel, gotoTab, pickTime, seedState } from './helpers/seed.ts'
+import { fieldByLabel, gotoTab, openDialog, pickTime, seedState, storedState } from './helpers/seed.ts'
 
 async function openSettings(page: import('@playwright/test').Page) {
   await page.goto('/')
@@ -22,7 +22,7 @@ test('work start time persists across reload', async ({ page }) => {
   await pickTime(page, 'Work starts at', '07:30')
   await page.reload()
   await gotoTab(page, 'Settings')
-  await expect(fieldByLabel(page, 'Work starts at').locator('button.time-field')).toContainText('7:30')
+  await expect(fieldByLabel(page, 'Work starts at').getByRole('button')).toContainText('7:30')
 })
 
 test('grace period persists across reload', async ({ page }) => {
@@ -65,11 +65,11 @@ test('pay by day then back to hour, with rate and day wage persisting', async ({
 test('currency persists across reload', async ({ page }) => {
   await seedState(page, makeState({ employees: [employee({ id: 'e1', name: 'Rami' })] }))
   await openSettings(page)
-  await fieldByLabel(page, 'Currency').locator('button.picker').click()
-  await page.locator('dialog[open]').getByRole('option', { name: 'USD', exact: true }).click()
+  await fieldByLabel(page, 'Currency').getByRole('button').click()
+  await openDialog(page).getByRole('option', { name: 'USD', exact: true }).click()
   await page.reload()
   await gotoTab(page, 'Settings')
-  await expect(fieldByLabel(page, 'Currency').locator('button.picker')).toContainText('USD')
+  await expect(fieldByLabel(page, 'Currency').getByRole('button')).toContainText('USD')
 })
 
 test('24-hour clock toggle persists and reformats times', async ({ page }) => {
@@ -82,7 +82,7 @@ test('24-hour clock toggle persists and reformats times', async ({ page }) => {
   await page.reload()
   await gotoTab(page, 'Settings')
   await expect(fieldByLabel(page, 'Clock').getByRole('radio', { name: '24-hour', exact: true })).toHaveAttribute('aria-checked', 'true')
-  await expect(fieldByLabel(page, 'Work starts at').locator('button.time-field')).toContainText('08:00')
+  await expect(fieldByLabel(page, 'Work starts at').getByRole('button')).toContainText('08:00')
 })
 
 test('theme persists across reload', async ({ page }) => {
@@ -98,11 +98,11 @@ test('theme persists across reload', async ({ page }) => {
 test('week start persists across reload', async ({ page }) => {
   await seedState(page, makeState({ employees: [employee({ id: 'e1', name: 'Rami' })] }))
   await openSettings(page)
-  await fieldByLabel(page, 'Week starts on').locator('button.picker').click()
-  await page.locator('dialog[open]').getByRole('option', { name: 'Monday', exact: true }).click()
+  await fieldByLabel(page, 'Week starts on').getByRole('button').click()
+  await openDialog(page).getByRole('option', { name: 'Monday', exact: true }).click()
   await page.reload()
   await gotoTab(page, 'Settings')
-  await expect(fieldByLabel(page, 'Week starts on').locator('button.picker')).toContainText('Monday')
+  await expect(fieldByLabel(page, 'Week starts on').getByRole('button')).toContainText('Monday')
 })
 
 test('business name and phone persist across reload', async ({ page }) => {
@@ -122,22 +122,24 @@ test('auto-close hours persist across reload', async ({ page }) => {
   await fieldByLabel(page, 'Auto-close shifts after').locator('input').fill('12')
   await page.reload()
   await gotoTab(page, 'Settings')
-  await expect(fieldByLabel(page, 'Auto-close shifts after').locator('input')).toHaveValue('12')
+  const input = fieldByLabel(page, 'Auto-close shifts after').locator('input')
+  await expect(input).toHaveValue('12')
+
+  // clearing it turns it off, and so does 0
+  for (const off of ['', '0']) {
+    await input.fill('12')
+    await input.fill(off)
+    await input.blur()
+    await expect(input).toHaveValue('')
+    expect((await storedState(page)).settings.autoOutHrs).toBe(0)
+  }
 })
 
-test('reminder time can be set, persists, then cleared', async ({ page }) => {
+test('the web version offers no reminder, which only the Android app can post', async ({ page }) => {
   await seedState(page, makeState({ employees: [employee({ id: 'e1', name: 'Rami' })] }))
   await openSettings(page)
-  await pickTime(page, 'Remind about open shifts at', '21:00')
-  await page.reload()
-  await gotoTab(page, 'Settings')
-  await expect(fieldByLabel(page, 'Remind about open shifts at').locator('button.time-field')).toContainText('9:00')
-
-  await fieldByLabel(page, 'Remind about open shifts at').locator('button.time-field').click()
-  await page.locator('dialog[open]').getByRole('button', { name: 'Clear' }).click()
-  await page.reload()
-  await gotoTab(page, 'Settings')
-  await expect(fieldByLabel(page, 'Remind about open shifts at').locator('button.time-field')).toContainText('Not set')
+  await expect(fieldByLabel(page, 'Auto-close shifts after')).toBeVisible()
+  await expect(fieldByLabel(page, 'Remind about open shifts at')).toHaveCount(0)
 })
 
 test('Arabic switches direction and language, and back', async ({ page }) => {

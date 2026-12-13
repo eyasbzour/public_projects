@@ -11,11 +11,12 @@ let timer = 0
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
-export function showToast(message: string, undo?: () => void) {
+/** `ms` is for news nobody was waiting for, which takes longer to notice than the answer to a tap. */
+export function showToast(message: string, undo?: () => void, ms = SHOW_MS) {
   clearTimeout(timer)
   current = { id: Date.now(), message, undo }
   emit()
-  timer = window.setTimeout(hideToast, SHOW_MS)
+  timer = window.setTimeout(hideToast, ms)
 }
 
 export function hideToast() {

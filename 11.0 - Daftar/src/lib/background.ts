@@ -1,10 +1,10 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
-import { NATIVE_STATE_FILE, PENDING_CLOSURES_FILE } from './nativeFiles'
-import { autoCloseEnd } from './pay'
+import { NATIVE_STATE_FILE, PENDING_CLOSURES_FILE, readPrivateText } from './nativeFiles'
+import { autoCloseEnd, isOpen } from './pay'
 import { closeEntries, getState } from './store'
 import type { WidgetSubStrings } from './widget'
-import type { State } from './types'
+import type { Entry, State } from './types'
 
 /** The native background worker (Android), which watches the snapshot below. */
 const DaftarBackground = registerPlugin<{ configure: () => Promise<void> }>('DaftarBackground')
@@ -18,11 +18,14 @@ export type NativeSnapshot = {
   subNone: string
   subMany: string
   subMore: string
-  entries: { id: string; empId: string; date: string; start?: string; end?: string; hours?: number }[]
+  // The half-day marks for 12-hour times in widget-state.json; both empty on a 24-hour clock.
+  am: string
+  pm: string
+  entries: { id: string; empId: string; date: string; start?: string; keepOpen?: true }[]
   employees: { id: string; name: string }[]
 }
 
-/** Everything the background worker needs, copied from the notebook as it stands. */
+/** What the background worker needs from the notebook: the open shifts, not the years of closed ones. */
 export function nativeSnapshot(state: State, now = new Date()): NativeSnapshot {
   return {
     updatedAt: now.toISOString(),
@@ -32,7 +35,9 @@ export function nativeSnapshot(state: State, now = new Date()): NativeSnapshot {
     subNone: '', // filled by the caller, who knows the language
     subMany: '',
     subMore: '',
-    entries: state.entries.map((e) => ({ id: e.id, empId: e.empId, date: e.date, start: e.start, end: e.end, hours: e.hours })),
+    am: '',
+    pm: '',
+    entries: state.entries.filter(isOpen).map((e) => ({ id: e.id, empId: e.empId, date: e.date, start: e.start, keepOpen: e.keepOpen })),
     employees: state.employees.map((e) => ({ id: e.id, name: e.name })),
   }
 }
@@ -47,8 +52,8 @@ let lastKey = ''
  */
 export async function syncBackground(state: State, remindTitle: string, sub: WidgetSubStrings) {
   if (Capacitor.getPlatform() !== 'android') return
-  const snap = { ...nativeSnapshot(state), remindTitle, subNone: sub.none, subMany: sub.many, subMore: sub.more }
-  const key = JSON.stringify({ a: snap.autoOutHrs, r: snap.remindAt, t: snap.remindTitle, w: [snap.subNone, snap.subMany, snap.subMore], e: snap.entries, p: snap.employees })
+  const snap = { ...nativeSnapshot(state), remindTitle, subNone: sub.none, subMany: sub.many, subMore: sub.more, am: sub.am, pm: sub.pm }
+  const key = JSON.stringify({ a: snap.autoOutHrs, r: snap.remindAt, t: snap.remindTitle, w: [snap.subNone, snap.subMany, snap.subMore, snap.am, snap.pm], e: snap.entries, p: snap.employees })
   if (key === lastKey) return
   lastKey = key
   try {
@@ -61,25 +66,27 @@ export async function syncBackground(state: State, remindTitle: string, sub: Wid
 /**
  * Applies closures the background worker found while the app was closed. Ends are recomputed
  * against the current cap rather than trusted from the file, so a cap changed in the meantime
- * wins. The pending file is cleared either way.
+ * wins. The pending file is cleared either way. Returns the shifts it closed, as they were.
  */
-export async function applyPendingClosures() {
-  if (Capacitor.getPlatform() !== 'android') return
+export async function applyPendingClosures(): Promise<Entry[]> {
+  if (Capacitor.getPlatform() !== 'android') return []
   let raw: string
   try {
-    raw = String(await Filesystem.readFile({ path: PENDING_CLOSURES_FILE, directory: Directory.Data, encoding: Encoding.UTF8 }))
-  } catch { return }
+    raw = await readPrivateText(PENDING_CLOSURES_FILE)
+  } catch { return [] }
+  let closed: Entry[] = []
   try {
     const parsed = JSON.parse(raw) as { closures?: { id: string; end: string }[] }
     const state = getState()
     const cap = state.settings.autoOutHrs
-    const live = new Map(state.entries.filter((e) => e.start && !e.end && e.hours == null).map((e) => [e.id, e]))
+    const live = new Map(state.entries.filter(isOpen).map((e) => [e.id, e]))
     const ends = (parsed.closures ?? []).flatMap(({ id }) => {
       const e = live.get(id)
       const end = e ? autoCloseEnd(e, cap, Date.now()) : null
       return end ? [{ id, end }] : []
     })
-    if (ends.length) closeEntries(ends)
+    if (ends.length) closed = closeEntries(ends)
   } catch { /* a damaged pending file is dropped below, like a spent one */ }
   await Filesystem.deleteFile({ path: PENDING_CLOSURES_FILE, directory: Directory.Data }).catch(() => {})
+  return closed
 }

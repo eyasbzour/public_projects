@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { daysAgoIso, employee, entry, makeState, payment } from '../helpers/state.ts'
-import { gotoTab, longDateLabel, openCalendarDay, seedState } from './helpers/seed.ts'
+import { gotoTab, longDateLabel, openCalendarDay, openDialog, seedState } from './helpers/seed.ts'
 
 const monthHeading = (d = new Date()) =>
   new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(d)
@@ -60,17 +60,17 @@ test('the employee filter limits the day view to that person', async ({ page }) 
 
   // Unfiltered, the day lists both people.
   await openCalendarDay(page, paidDay)
-  let dialog = page.locator('dialog[open]')
+  let dialog = openDialog(page)
   await expect(dialog).toContainText('Rami')
   await expect(dialog).toContainText('Huda')
   await dialog.getByRole('button', { name: 'Close' }).click()
   await dialog.waitFor({ state: 'hidden' })
 
   // Filter to Huda, then the same day lists only her.
-  await page.locator('button.picker-filter').click()
-  await page.locator('dialog[open]').getByRole('option', { name: 'Huda' }).click()
+  await page.getByRole('button', { name: 'All employees' }).click()
+  await openDialog(page).getByRole('option', { name: 'Huda' }).click()
   await openCalendarDay(page, paidDay)
-  dialog = page.locator('dialog[open]')
+  dialog = openDialog(page)
   await expect(dialog).toContainText('Huda')
   await expect(dialog).not.toContainText('Rami')
 })
