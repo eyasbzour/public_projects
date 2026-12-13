@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { summarize } from './pay.ts'
+import { summarize, autoCloseEnd } from './pay.ts'
 
 test('splits each day into regular and overtime, honours own rate, overnight and open shifts', () => {
   const s = { dayHours: 8, rate: 20, otMult: 1.5, currency: 'ILS', lang: 'en', theme: 'system', weekStart: 0 } as const
@@ -72,4 +72,18 @@ test('day pay: a day wage for the working day, a fixed amount per extra hour, sh
   assert.deepEqual(full.days.map((d) => d.pay), [90, 105, 90, 0]) // own day wage; the own hourly rate is not used
   const wholeHours = summarize({ id: 'a', name: 'Rami' }, entries, { ...s, partHour: 'full' }, '2026-12-01', '2026-12-31', [], now)
   assert.equal(wholeHours.days[1].pay, 85 + 2 * 10) // 1.5 extra hours: the started second hour pays in full
+})
+
+test('auto clock-out: closes at the cap, wraps overnight, leaves the rest alone', () => {
+  const now = new Date(2026, 11, 10, 12, 0).getTime() // 10 Dec 2026, 12:00
+  const open = (start: string, date = '2026-12-10') => ({ id: 'x', empId: 'a', date, start })
+  assert.equal(autoCloseEnd(open('08:00'), 12, now), null) // 4h so far, under the cap
+  assert.equal(autoCloseEnd(open('08:00'), 3, now), '11:00') // 4h over a 3h cap: closed at 3h
+  assert.equal(autoCloseEnd(open('22:00', '2026-12-09'), 4, now), '02:00') // overnight wraps
+  assert.equal(autoCloseEnd(open('08:00'), 0, now), null) // cap off
+  assert.equal(autoCloseEnd({ ...open('08:00'), end: '10:00' }, 3, now), null) // already closed
+  assert.equal(autoCloseEnd({ id: 'x', empId: 'a', date: '2026-12-10', hours: 9 }, 3, now), null) // plain hours
+  assert.equal(autoCloseEnd(open('23:00'), 3, now), null) // starts later today
+  assert.equal(autoCloseEnd(open('08:00', '2026-12-09'), 24, now), null) // a day-long cap has no end time to hold it
+  assert.equal(autoCloseEnd(open('08:00', '2026-12-09'), 48, now), null)
 })

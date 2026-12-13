@@ -110,7 +110,7 @@ export async function exportPdf(emps: Employee[], state: State, p: Period) {
       },
     })
   }
-  const pages = drawPages(t('app.name'), `${f.date(p.from)} - ${f.date(p.to)}`, sections, s.lang === 'ar')
+  const pages = drawPages(s.bizName || t('app.name'), `${f.date(p.from)} - ${f.date(p.to)}${s.bizPhone ? ` · ${s.bizPhone}` : ''}`, sections, s.lang === 'ar')
   await shareFile(fileName(emps, p, 'pdf'), pagesToPdf(pages), 'application/pdf')
 }
 
@@ -122,10 +122,15 @@ export async function exportExcel(emps: Employee[], state: State, p: Period) {
   const wb = XLSX.utils.book_new()
   const used = new Set<string>()
   const periodRow = [t('x.period'), `${f.date(p.from)} - ${f.date(p.to)}`]
+  const bizHead: (string | number)[][] = []
+  if (s.bizName) bizHead.push([s.bizName])
+  if (s.bizPhone) bizHead.push([s.bizPhone])
+  if (bizHead.length) bizHead.push([])
 
   const sums = emps.map((e) => ({ e, r: summarize(e, state.entries, s, p.from, p.to, state.paid) }))
 
   const summary = [
+    ...bizHead,
     periodRow,
     [],
     [t('x.employee'), t('sum.days'), t('sum.hours'), t('sum.regular'), t('sum.overtime'), ...(s.payBy === 'day' ? [t('sum.dayRate'), t('sum.extraRate')] : [t('sum.rate'), t('sum.otRate')]), `${t('sum.pay')} (${s.currency})`, `${t('sum.paid')} (${s.currency})`, `${t('sum.remaining')} (${s.currency})`],
@@ -138,6 +143,7 @@ export async function exportExcel(emps: Employee[], state: State, p: Period) {
 
   for (const { e, r } of sums) {
     const rows = [
+      ...bizHead,
       [e.name, ...(e.phone ? [e.phone] : [])],
       periodRow,
       [],
@@ -163,7 +169,8 @@ export async function exportExcel(emps: Employee[], state: State, p: Period) {
 export async function shareText(emps: Employee[], state: State, p: Period) {
   const f = formatters(state.settings)
   const { t } = f
-  const lines = [`${t('app.name')}: ${f.date(p.from)} - ${f.date(p.to)}`, '']
+  const head = [state.settings.bizName, state.settings.bizPhone].filter(Boolean).join(' · ') || t('app.name')
+  const lines = [`${head}: ${f.date(p.from)} - ${f.date(p.to)}`, '']
   let total = 0, paid = 0, remaining = 0
   for (const e of emps) {
     const r = summarize(e, state.entries, state.settings, p.from, p.to, state.paid)

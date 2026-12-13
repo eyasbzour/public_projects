@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# WorkManager instantiates workers reflectively by class name, and Capacitor
+# drives the background plugin by its registered name: shrinking must keep both.
+-keep class app.daftar.timecard.CapWorker { *; }
+-keep class app.daftar.timecard.DaftarBackgroundPlugin { *; }
+-keep class app.daftar.timecard.DaftarWidgetProvider { *; }

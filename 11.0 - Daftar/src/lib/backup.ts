@@ -1,3 +1,4 @@
+import { isoDate, nowHM } from './dates.ts'
 import type { Employee, Entry, Payment, State, Tombstone } from './types'
 
 /**
@@ -14,6 +15,23 @@ export function backupJson(state: State, version: string, now = new Date()) {
 }
 
 export const backupName = (date: string) => `daftar-backup-${date}.json`
+
+/**
+ * Automatic backups kept on the phone itself: timestamped so names sort newest first, which is
+ * all the rotation needs to tell the latest from the rest.
+ */
+export const autoBackupName = (now: Date) =>
+  `daftar-auto-${isoDate(now).replaceAll('-', '')}-${nowHM(now).replace(':', '')}${String(now.getSeconds()).padStart(2, '0')}.json`
+
+/** The moment an automatic backup name stamps, or null for any other file. */
+export function parseAutoBackupName(name: string): number | null {
+  const m = /^daftar-auto-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.json$/.exec(name)
+  if (!m) return null
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])
+  // out-of-range fields roll over in the Date constructor; only a name that reads back as written is real
+  const roundTrip = d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] && d.getHours() === +m[4] && d.getMinutes() === +m[5] && d.getSeconds() === +m[6]
+  return roundTrip ? d.getTime() : null
+}
 
 /** Why a file can't be restored: not a Daftar backup, from a newer app, or cut short or edited. */
 export type BackupError = 'notBackup' | 'newer' | 'damaged'

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backupJson, readBackup } from './backup.ts'
+import { backupJson, readBackup, autoBackupName, parseAutoBackupName } from './backup.ts'
 
 const state = {
   settings: { dayHours: 8, rate: 20, otMult: 1.5, currency: 'ILS', lang: 'ar', theme: 'system', weekStart: 6 },
@@ -42,4 +42,15 @@ test('files that are not backups, from a newer app, or damaged are refused', () 
   assert.equal(err(wrap({ ...state, entries: [{ id: '9', empId: 'a', date: '2026-12-01' }] })), 'damaged') // no time at all
   assert.equal(err(wrap({ ...state, paid: [{ empId: 'a', date: '2026-12-01' }] })), 'damaged')
   assert.equal(err(wrap({ ...state, deleted: [{ kind: 'shift', id: 'x', at: '' }] })), 'damaged')
+})
+
+test('automatic backup names carry their moment and sort newest last', () => {
+  const at = new Date(2026, 11, 10, 21, 5, 9)
+  assert.equal(autoBackupName(at), 'daftar-auto-20261210-210509.json')
+  assert.equal(parseAutoBackupName(autoBackupName(at)), at.getTime())
+  assert.equal(parseAutoBackupName('daftar-backup-2026-12-10.json'), null)
+  assert.equal(parseAutoBackupName('daftar-auto-yesterday.json'), null)
+  assert.equal(parseAutoBackupName('notes.txt'), null)
+  assert.equal(parseAutoBackupName('daftar-auto-20269999-999999.json'), null) // out-of-range fields do not roll over
+  assert.equal(parseAutoBackupName('daftar-auto-20260230-120000.json'), null)
 })

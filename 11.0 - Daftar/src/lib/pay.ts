@@ -1,3 +1,4 @@
+import { addHours } from './dates.ts'
 import type { Employee, Entry, Payment, Settings } from './types'
 
 export const toMin = (hm: string) => {
@@ -24,6 +25,17 @@ export function isLive(e: Entry, now: number) {
   if (!e.start || e.end || e.hours != null) return false
   const m = minutesSinceStart(e, now)
   return m >= 0 && m <= 1440
+}
+
+/**
+ * The end "HH:MM" for a shift the auto-close cap has reached: still on the clock, and on it
+ * longer than `maxHrs`. Null when the shift is closed, plain hours, not yet started, under
+ * the cap, or the cap is a day or more (no end time can hold a day-long shift). The end wraps
+ * past midnight like a real overnight clock-out.
+ */
+export function autoCloseEnd(e: Entry, maxHrs: number, now: number): string | null {
+  if (!e.start || e.end || e.hours != null || !(maxHrs > 0) || maxHrs >= 24) return null
+  return minutesSinceStart(e, now) > maxHrs * 60 ? addHours(e.start, maxHrs) : null
 }
 
 /** Minutes from one time to another; an end before the start is on the next day. */
