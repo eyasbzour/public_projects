@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { autoBackupName, backupJson, parseAutoBackupName, readBackup } from './backup'
 import { AUTO_BACKUPS_DIR, readPrivateText } from './nativeFiles'
+import { setTrouble } from './trouble'
 import type { State } from './types'
 
 const KEEP = 5
@@ -31,7 +32,7 @@ export async function listAutoBackups(): Promise<AutoBackup[]> {
  * Saves an automatic backup if the newest one is old, then drops all but the newest few.
  * An empty notebook is not saved: if the data were ever lost, blank copies would push the good ones out.
  * Kept in app-private storage: invisible to other apps, and only Daftar itself lists it.
- * Failures are swallowed: an automatic copy must never get in the way of using the app.
+ * A failure is said over the screen, and the next opening tries again: it never stops anyone using the app.
  */
 export async function maybeAutoBackup(state: State, version: string, now = new Date()) {
   if (!Capacitor.isNativePlatform() || (!state.employees.length && !state.entries.length)) return
@@ -44,16 +45,19 @@ export async function maybeAutoBackup(state: State, version: string, now = new D
       }
       return
     }
-    await Filesystem.writeFile({
-      path: `${AUTO_BACKUPS_DIR}/${autoBackupName(now)}`,
-      data: backupJson(state, version, now),
-      directory: Directory.Data,
-      encoding: Encoding.UTF8,
-    })
+    const path = `${AUTO_BACKUPS_DIR}/${autoBackupName(now)}`
+    try {
+      await Filesystem.writeFile({ path, data: backupJson(state, version, now), directory: Directory.Data, encoding: Encoding.UTF8 })
+    } catch (e) {
+      // half a copy would pass for today's
+      await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => {})
+      throw e
+    }
+    setTrouble('backup', false)
     for (const old of autos.slice(KEEP - 1)) {
       await Filesystem.deleteFile({ path: `${AUTO_BACKUPS_DIR}/${old.name}`, directory: Directory.Data }).catch(() => {})
     }
-  } catch { /* discussed above: never in the way */ }
+  } catch { setTrouble('backup', true) }
 }
 
 /** Reads one automatic backup back through the same checks as a saved file. */

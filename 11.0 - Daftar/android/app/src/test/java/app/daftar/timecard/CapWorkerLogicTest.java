@@ -23,7 +23,7 @@ public class CapWorkerLogicTest {
         Map<String, String> names = new HashMap<>();
         names.put("emp1", "Alice");
         names.put("emp2", "Bob");
-        return new CapWorkerLogic.SnapshotInput(capHrs, remindAt, "", "", "", "", "", "", names, entries);
+        return new CapWorkerLogic.SnapshotInput(capHrs, remindAt, "", "", "", "", "", "", "", "", names, entries);
     }
 
     private static CapWorkerLogic.SnapshotInput input(double capHrs, String remindAt,

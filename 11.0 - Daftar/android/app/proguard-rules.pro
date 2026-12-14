@@ -21,9 +21,10 @@
 #-renamesourcefileattribute SourceFile
 
 # WorkManager instantiates workers reflectively by class name, and Capacitor
-# drives the background plugin by its registered name: shrinking must keep both.
+# drives the plugins by their registered names: shrinking must keep them.
 -keep class app.daftar.timecard.CapWorker { *; }
 -keep class app.daftar.timecard.DaftarBackgroundPlugin { *; }
+-keep class app.daftar.timecard.NotebookPlugin { *; }
 -keep class app.daftar.timecard.DaftarWidgetProvider { *; }
 
 # WorkManager opens its Room database through this constructor as the app starts. Room 2.6's own

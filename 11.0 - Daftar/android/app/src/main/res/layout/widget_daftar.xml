@@ -47,4 +47,13 @@
 
     </LinearLayout>
 
+    <!-- Takes the place of the lines above when there are more names than lines. -->
+    <ListView
+        android:id="@+id/widget_list"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:visibility="gone" />
+
 </LinearLayout>

@@ -4,12 +4,13 @@ import { firstStart } from './store'
 import { APP_VERSION, isNewer } from './update'
 
 /** What each release added, newest first. Every feature has a demo in components/demos.tsx. */
-export type Feature = 'autoOut' | 'remind' | 'widget' | 'backups' | 'bizName'
+export type Feature = 'widgetOut' | 'autoOut' | 'remind' | 'widget' | 'backups' | 'bizName'
 const NEWS: { version: string; features: Feature[] }[] = [
+  { version: '1.1.24', features: ['widgetOut'] },
   { version: '1.1.22', features: ['widget', 'autoOut', 'remind', 'backups', 'bizName'] },
 ]
 /** Only the Android app can do these. */
-const ANDROID: Feature[] = ['widget', 'remind', 'backups']
+const ANDROID: Feature[] = ['widgetOut', 'widget', 'remind', 'backups']
 
 /** The features added after version `since`, or all of them. */
 export const newsSince = (since = '0', android = Capacitor.getPlatform() === 'android') =>

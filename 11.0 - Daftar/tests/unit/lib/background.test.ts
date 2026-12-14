@@ -37,7 +37,7 @@ test('copies autoOutHrs, remindAt, employees, and the open shifts only', () => {
 
 test('remindTitle and the widget wording are empty placeholders in the pure builder', () => {
   const snap = nativeSnapshot(makeState({ settings: { autoOutHrs: 3, remindAt: '07:00' } }), now)
-  assert.deepEqual([snap.remindTitle, snap.subNone, snap.subMany, snap.subMore, snap.am, snap.pm], ['', '', '', '', '', ''])
+  assert.deepEqual([snap.remindTitle, snap.subNone, snap.subMany, snap.am, snap.pm], ['', '', '', '', ''])
   assert.equal(snap.autoOutHrs, 3)
   assert.equal(snap.remindAt, '07:00')
 })

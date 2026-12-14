@@ -3,7 +3,7 @@ import { ArrowLeftIcon, CheckCircleIcon, CircleDashedIcon, CircleIcon, ExportIco
 import { useFmt } from '../lib/i18n'
 import { defaultRate, ownRate, perKey, rateOf, summarize, type DayRow } from '../lib/pay'
 import type { Period } from '../lib/export'
-import { deleteEmployee, getState, saveSettings, restoreEmployee, markPaid, parseNum, saveEmployee, useStore } from '../lib/store'
+import { deleteEmployee, getState, saveSettings, restoreEmployee, markPaid, numText, parseNum, saveEmployee, useStore } from '../lib/store'
 import { type EmpSort, type Employee } from '../lib/types'
 import { matchesSearch, sortByName } from '../lib/names'
 import { ConfirmSheet, Sheet } from '../components/Sheet'
@@ -507,7 +507,8 @@ function EmployeeFormBody({ emp, step, onClose, onCreated, onDeleted }: { emp?: 
   // the own amount for the pay type in use; the other type's own amount is kept as it is
   const byDay = settings.payBy === 'day'
   const fallback = defaultRate(settings)
-  const [rate, setRate] = useState((emp ? ownRate(emp, settings) : undefined)?.toString() ?? '')
+  const ownNow = emp ? ownRate(emp, settings) : undefined
+  const [rate, setRate] = useState(ownNow === undefined ? '' : numText(ownNow))
   const [error, setError] = useState('')
   const [rateError, setRateError] = useState('')
   const [askingDelete, setAskingDelete] = useState(false)
@@ -552,7 +553,7 @@ function EmployeeFormBody({ emp, step, onClose, onCreated, onDeleted }: { emp?: 
         error={rateError}
         hint={fallback > 0 ? t(byDay ? 'emp.dayRateHint' : 'emp.rateHint', { rate: f.money(fallback) }) : t(byDay ? 'emp.dayRateHintUnset' : 'emp.rateHintUnset')}
       >
-        <input type="text" inputMode="decimal" value={rate} placeholder={fallback > 0 ? String(fallback) : undefined} aria-invalid={!!rateError} onChange={(e) => { setRate(e.target.value); setRateError('') }} />
+        <input type="text" inputMode="decimal" value={rate} placeholder={fallback > 0 ? numText(fallback) : undefined} aria-invalid={!!rateError} onChange={(e) => { setRate(e.target.value); setRateError('') }} onBlur={() => { if (parseNum(rate) >= 0) setRate(numText(parseNum(rate))) }} />
       </Field>
       <div className="actions">
         {/* editing several in a row: deleting has its own button in the select bar */}

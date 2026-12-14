@@ -20,6 +20,7 @@ test('a garbage localStorage value boots to a usable empty notebook', async ({ p
   const errors = watchErrors(page)
   await seedRaw(page, STORAGE_KEY, 'not json {{{')
   await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText("Couldn't read your notebook") // and says so
   await expect(page.getByText('No employees yet')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add employee' })).toBeVisible()
   expect(errors).toEqual([])

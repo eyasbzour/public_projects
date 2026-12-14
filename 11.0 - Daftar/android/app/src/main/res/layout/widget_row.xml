@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A line of the ledger: a name, the margin rule, and the time they clocked in. Blank ones fill the page. -->
+<!-- A line of the ledger: a name and the time they clocked in, the margin rule, and a button. Blank ones fill the page. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row"
     android:layout_width="match_parent"
     android:layout_height="@dimen/widget_row_height"
     android:background="@drawable/widget_row_bg"
@@ -20,6 +21,16 @@
         android:textColor="@color/widget_text"
         android:textSize="14sp" />
 
+    <TextView
+        android:id="@+id/widget_row_since"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="10dp"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:textColor="@color/widget_muted"
+        android:textSize="12sp" />
+
     <ImageView
         android:layout_width="1dp"
         android:layout_height="match_parent"
@@ -27,13 +38,13 @@
         android:importantForAccessibility="no" />
 
     <TextView
-        android:id="@+id/widget_row_since"
-        android:layout_width="76dp"
-        android:layout_height="wrap_content"
-        android:fontFeatureSettings="tnum"
+        android:id="@+id/widget_row_button"
+        android:layout_width="60dp"
+        android:layout_height="match_parent"
         android:gravity="center"
         android:maxLines="1"
-        android:textColor="@color/widget_muted"
-        android:textSize="13sp" />
+        android:textColor="@color/widget_text"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
 </LinearLayout>

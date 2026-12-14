@@ -26,12 +26,38 @@ export function WidgetDemo() {
         <strong className="num"><Word id="demo" />{t('widget.many', { n: names.length })}</strong>
         {names.map((name, i) => (
           <span key={name} className={i > 1 ? 'is-late' : undefined} style={at(i > 1 ? 1900 + i * 110 : 450 + i * 130)}>
-            <b>{name}</b><span className="num">{time(since[i])}</span>
+            <b>{name}</b><span className="num">{time(since[i])}</span><em>{t('widget.out')}</em>
           </span>
         ))}
-        <em className="num">{t('widget.more', { n: names.length - 2 })}</em>
       </div>
       <HandPointingIcon className="demo-hand" size={34} weight="fill" />
+    </div>
+  )
+}
+
+/** On the widget, a finger taps Out beside the second name: the time is noted and the button becomes Undo. */
+export function WidgetOutDemo() {
+  const { t, time } = useFmt()
+  const names = useNames().slice(0, 4)
+  const since = ['07:55', '08:00', '08:10', '09:30']
+  return (
+    <div className="demo demo-home">
+      <div className="demo-widget demo-widget-out">
+        <strong className="num">
+          <Word id="demo-out" />
+          <span className="demo-swap"><span>{t('widget.many', { n: names.length })}</span><span>{t('widget.many', { n: names.length - 1 })}</span></span>
+        </strong>
+        {names.map((name, i) => (
+          <span key={name} className={i === 1 ? 'is-out' : undefined} style={at(300 + i * 90)}>
+            <b>{name}</b>
+            {i === 1 ? <>
+              <span className="num demo-swap"><span>{time(since[i])}</span><span>{t('widget.out')} {time('17:02')}</span></span>
+              <em className="demo-swap"><span>{t('widget.out')}</span><span>{t('common.undo')}</span></em>
+            </> : <><span className="num">{time(since[i])}</span><em>{t('widget.out')}</em></>}
+          </span>
+        ))}
+      </div>
+      <HandPointingIcon className="demo-hand demo-tap" size={34} weight="fill" />
     </div>
   )
 }

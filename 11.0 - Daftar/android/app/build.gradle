@@ -59,6 +59,7 @@ dependencies {
     implementation "androidx.work:work-runtime:2.10.1"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.core:core-remoteviews:1.1.0" // the widget's scrolling list, also before Android 12
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.robolectric:robolectric:$robolectricVersion"
@@ -71,7 +72,7 @@ apply from: 'capacitor.build.gradle'
 // Fail only when a release is actually being built, so debug builds work without the key.
 gradle.taskGraph.whenReady { graph ->
     if (!keystoreProps['storeFile'] && graph.allTasks.any { it.project == project && it.name.contains('Release') }) {
-        throw new GradleException("Release signing key not found at ${keystorePropsFile}. See README.")
+        throw new GradleException("Release signing key not found at ${keystorePropsFile}. See docs/building.md.")
     }
 }
 

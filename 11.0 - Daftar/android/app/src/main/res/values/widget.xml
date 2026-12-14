@@ -10,6 +10,6 @@
     <dimen name="widget_radius">16dp</dimen>
     <!-- DaftarWidgetProvider works out from these how many rows fit. -->
     <dimen name="widget_header_height">54dp</dimen>
-    <dimen name="widget_row_height">26dp</dimen>
+    <dimen name="widget_row_height">40dp</dimen> <!-- each row has a button to tap -->
     <dimen name="widget_bottom">10dp</dimen>
 </resources>

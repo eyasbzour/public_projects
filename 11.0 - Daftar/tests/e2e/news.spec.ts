@@ -15,7 +15,7 @@ test("after an update the app asks once, and What's New steps through each featu
   await page.getByRole('button', { name: "What's new" }).click()
 
   const news = page.locator('dialog[open]')
-  for (const title of ['Daftar on your home screen', 'Forgotten shifts close themselves', 'A reminder in the evening', 'Automatic backups']) {
+  for (const title of ['Clock out from the widget', 'Daftar on your home screen', 'Forgotten shifts close themselves', 'A reminder in the evening', 'Automatic backups']) {
     await expect(news.getByRole('heading', { name: title })).toBeInViewport({ ratio: 0.9 })
     await news.getByRole('button', { name: 'Next' }).click()
   }

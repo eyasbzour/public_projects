@@ -12,27 +12,30 @@ const memory = new Map<string, string>()
   clear: () => memory.clear(),
 }
 
-const { parseNum, replaceState, getState } = await import('../../../src/lib/store.ts')
+const { numText, parseNum, replaceState, getState } = await import('../../../src/lib/store.ts')
 
 test('parseNum: empty and whitespace-only are NaN', () => {
   assert.ok(Number.isNaN(parseNum('')))
   assert.ok(Number.isNaN(parseNum('   ')))
 })
 
-test('parseNum: plain, padded and decimal-comma numbers', () => {
+test('parseNum: plain, padded and decimal numbers', () => {
   assert.equal(parseNum('42'), 42)
   assert.equal(parseNum('  42  '), 42)
   assert.equal(parseNum('1.5'), 1.5)
-  assert.equal(parseNum('1,5'), 1.5)
   assert.equal(parseNum('.5'), 0.5)
   assert.equal(parseNum('5.'), 5)
   assert.equal(parseNum('0'), 0)
   assert.equal(parseNum('-3'), -3)
 })
 
-test('parseNum: only the first comma becomes a dot, so 1,000 reads as 1', () => {
-  assert.equal(parseNum('1,000'), 1)
-  assert.ok(Number.isNaN(parseNum('1,2,3')))
+test('parseNum: a comma separates thousands and nothing else', () => {
+  assert.equal(parseNum('1,000'), 1000)
+  assert.equal(parseNum('1,234,567.5'), 1234567.5)
+  assert.equal(parseNum('١،٢٥٠'), 1250)
+  for (const s of ['7,5', '1,2,3', '1,00', '1.000,5', ',500']) assert.ok(Number.isNaN(parseNum(s)), s)
+  assert.equal(numText(1250.5), '1,250.5')
+  assert.equal(parseNum(numText(1234567.25)), 1234567.25)
 })
 
 test('parseNum: strict, junk is NaN', () => {

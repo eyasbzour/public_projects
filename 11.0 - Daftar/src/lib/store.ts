@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { autoCloseEnd, entryMinutes, isLive, isOpen } from './pay'
 import { isoDate, nowHM } from './dates'
 import { asciiDigits } from './names'
+import { setTrouble } from './trouble'
 import type { Employee, Entry, Payment, Settings, State, Tombstone } from './types'
 
 const KEY = 'daftar.v1'
@@ -38,22 +39,66 @@ const defaults: State = {
 /** Fills in what older saves (or backups) lack: settings added since, the paid list. */
 const complete = (saved: Partial<State>): State => ({ ...defaults, ...saved, settings: { ...defaults.settings, ...saved.settings } })
 
+/**
+ * The notebook's own file in the Android app (NotebookPlugin.java), where write() returns once the
+ * save is on the disk. The browser storage beside it is the spare. The web version has only that.
+ */
+const file = (globalThis as { DaftarNotebook?: { read: () => string; write: (text: string) => boolean } }).DaftarNotebook
+
+/** A saved copy: the notebook and how many saves it has seen. The higher of two is the newer. */
+type Saved = Partial<State> & { saves?: number }
+let saves = 0
+
+/** The copy, null if nothing was ever saved there, or 'damaged'. */
+function read(text: () => string | null | undefined): Saved | null | 'damaged' {
+  try { return JSON.parse(text() || 'null') } catch { return 'damaged' }
+}
+
 function load(): State {
+  const inFile = read(() => file?.read()), inBrowser = read(() => localStorage.getItem(KEY))
+  const own = inFile === 'damaged' ? null : inFile, spare = inBrowser === 'damaged' ? null : inBrowser
+  const newest = own && (own.saves ?? 0) >= (spare?.saves ?? 0) ? own : spare
+  if (!newest) {
+    setTrouble('lost', inFile === 'damaged' || inBrowser === 'damaged')
+    return defaults
+  }
+  setTrouble('read', inFile === 'damaged')
+  const { saves: n = 0, ...saved } = newest
+  saves = n
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (saved) return complete(saved)
-  } catch { /* corrupt storage falls back to defaults */ }
-  return defaults
+    const found = complete(saved)
+    // no file yet (an update from before it), or its last save failed
+    if (newest !== own && file) setTrouble('save', !file.write(JSON.stringify({ ...found, saves })))
+    return found
+  } catch { return defaults }
 }
 
 let state = load()
 /** Nothing was saved on this device before this start. */
 export const firstStart = state === defaults
 const subs = new Set<() => void>()
+let unwritten: string | null = null
+
+/** Saves the notebook as it is now. A save that fails is said over the screen until one works. */
+export function save() {
+  const text = JSON.stringify({ ...state, saves: ++saves })
+  let spared = true
+  try { localStorage.setItem(KEY, text) } catch { spared = false }
+  if (!file) return setTrouble('save', !spared)
+  // once for everything a tap changes: paying a month marks every day of it
+  if (unwritten == null) {
+    queueMicrotask(() => {
+      const last = unwritten!
+      unwritten = null
+      setTrouble('save', !file.write(last))
+    })
+  }
+  unwritten = text
+}
 
 function update(fn: (s: State) => State) {
   state = fn(state)
-  localStorage.setItem(KEY, JSON.stringify(state))
+  save()
   subs.forEach((f) => f())
 }
 
@@ -67,16 +112,24 @@ export const getState = () => state
 export function replaceState(next: Partial<State>): State {
   const before = state
   update(() => complete(next))
+  setTrouble('lost', false)
   return before
 }
 
-/** Strict number parse that also accepts a decimal comma and Arabic or Persian digits. Empty or junk gives NaN. */
+/**
+ * Strict number parse that also takes Arabic or Persian digits. A comma separates thousands, never
+ * decimals: 1,250 is 1250, and 7,5 is refused rather than guessed at. Empty or junk gives NaN.
+ */
 export const parseNum = (s: string) => {
   const n = asciiDigits(s.trim())
-    .replace(/\u066C/g, '') // Arabic thousands mark
-    .replace(/[,\u066B\u060C]/, '.') // comma, Arabic decimal mark, Arabic comma
-  return n ? Number(n) : NaN
+    .replace(/[\u066C\u060C]/g, ',') // Arabic thousands mark, Arabic comma
+    .replace('\u066B', '.') // Arabic decimal mark
+  if (n.includes(',') && !/^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(n)) return NaN
+  return n ? Number(n.replaceAll(',', '')) : NaN
 }
+
+/** A number as its box shows it, "1,250.5", which parseNum reads back. */
+export const numText = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 10 })
 
 /* ---------- actions ---------- */
 
@@ -199,11 +252,11 @@ export function resumeEntry(entry: Entry) {
 }
 
 /**
- * Clocks out everyone on the clock (shifts open for over a day are left for someone to fix) and
- * returns the entries as they were, for Undo.
+ * Clocks out everyone on the clock, or only the shift `id` (shifts open for over a day are left for
+ * someone to fix), and returns the entries as they were, for Undo.
  */
-export function clockOutAll(now = new Date()): Entry[] {
-  const live = state.entries.filter((e) => isLive(e, now.getTime()))
+export function clockOutAll(now = new Date(), id?: string): Entry[] {
+  const live = state.entries.filter((e) => isLive(e, now.getTime()) && (!id || e.id === id))
   const end = nowHM(now), today = isoDate(now)
   const ids = new Set(live.map((e) => e.id))
   const at = stamp()

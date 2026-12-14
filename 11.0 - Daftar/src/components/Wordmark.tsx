@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFmt } from '../lib/i18n'
 import { useBack } from './hooks'
@@ -43,6 +44,8 @@ const STEPS: Step[] = [
 ]
 
 const OPENED_KEY = 'daftar.opened'
+/** On Android the splash itself is the Opening's cover. */
+const SPLASH_IS_COVER = Capacitor.getPlatform() === 'android'
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 /** The very first start on this device, which gets the full-screen Opening. */
 export const firstOpen = (() => {
@@ -80,7 +83,8 @@ export function Wordmark() {
 }
 
 /**
- * The first start: the green splash is the notebook's cover, which opens on a ruled page; the
+ * The first start: the green splash is the notebook's cover, which opens on a ruled page (on Android
+ * the splash itself does, in MainActivity; elsewhere a cover drawn here); the
  * pencil writes the name there, and the word moves to its place in the header as the page fades.
  * A tap or Back goes straight to that last part.
  */
@@ -97,24 +101,34 @@ export function Opening({ onDone }: { onDone: () => void }) {
     if (header) header.style.visibility = 'hidden'
     el.focus({ preventScroll: true })
     let leaving = false
-    const stop = writeWord(word, STEPS, { speed: 1.35, wait: 750, onDone: () => leave.current() })
+    let stop = () => {}
+    const show = () => { word.parentElement!.style.visibility = '' }
+    const write = () => {
+      stop = writeWord(word, STEPS, { speed: 1.35, wait: 600, onDone: () => leave.current() })
+      show()
+    }
+    if (SPLASH_IS_COVER) window.addEventListener('coveropen', write, { once: true }) // from MainActivity
+    else write()
     leave.current = () => {
       if (leaving) return
       leaving = true
+      window.removeEventListener('coveropen', write)
       stop()
+      show()
       el.classList.add('is-leaving')
       const [a, b] = [word.getBoundingClientRect(), header?.getBoundingClientRect()]
       const to = b ? `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width})` : 'none'
       word.animate({ transform: ['none', to] }, { duration: 560, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'forwards' })
         .finished.then(onDone, () => {}) // cancelled when it is taken off the page
     }
-    return () => { stop(); if (header) header.style.visibility = '' }
+    return () => { window.removeEventListener('coveropen', write); stop(); if (header) header.style.visibility = '' }
   }, [onDone])
   return (
     <button ref={root} className="opening" aria-label={t('opening.skip')} onClick={() => leave.current()}>
       <span className="opening-page" />
-      <span className="opening-word"><Word id="opening" /></span>
-      <span className="opening-cover"><Word id="cover" /></span>
+      {/* nothing on the page until the pencil starts */}
+      <span className="opening-word" style={SPLASH_IS_COVER ? { visibility: 'hidden' } : undefined}><Word id="opening" /></span>
+      {!SPLASH_IS_COVER && <span className="opening-cover"><Word id="cover" /></span>}
     </button>
   )
 }

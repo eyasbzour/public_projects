@@ -2,4 +2,6 @@
 <resources>
     <!-- Base green of tools/icon/icon.html; both splash paths read this one value. -->
     <color name="splash_background">#00572D</color>
+    <!-- The page's colour (the bg token in src/index.css), for the strips behind the system bars; values-night has the dark one. -->
+    <color name="page">#F6F8F6</color>
 </resources>

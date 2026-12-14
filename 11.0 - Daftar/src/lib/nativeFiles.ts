@@ -4,6 +4,7 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 export const NATIVE_STATE_FILE = 'native-state.json'
 export const PENDING_CLOSURES_FILE = 'pending-closures.json'
 export const WIDGET_STATE_FILE = 'widget-state.json'
+export const WIDGET_OUTS_FILE = 'widget-outs.json'
 export const AUTO_BACKUPS_DIR = 'daftar-backups'
 
 /** The text of a file in the app's private storage. Throws when there is none. */

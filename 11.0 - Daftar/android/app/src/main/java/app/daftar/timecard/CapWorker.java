@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -73,6 +74,9 @@ public class CapWorker extends Worker {
         JSONObject snap = new JSONObject(readText(snapFile));
         CapWorkerLogic.SnapshotInput input = CapWorkerLogic.parse(snap);
         if (input == null) return;
+        // clocked out on the widget, and only waiting for the app to write it down
+        Set<String> outs = WidgetOuts.read(context).keySet();
+        input.entries.removeIf(e -> outs.contains(e.id));
 
         LocalDateTime now = LocalDateTime.now();
         CapWorkerLogic.Computation computation = CapWorkerLogic.compute(input, now);
@@ -91,10 +95,14 @@ public class CapWorker extends Worker {
             // Patterns ({n} unsubstituted); written even when empty, the provider falls back to English.
             .put("subNone", input.subNone)
             .put("subMany", input.subMany)
-            .put("subMore", input.subMore);
+            .put("out", input.out)
+            .put("undo", input.undo)
+            .put("failed", input.failed)
+            .put("am", input.am)
+            .put("pm", input.pm);
         JSONArray onClock = new JSONArray();
         for (CapWorkerLogic.OnClock entry : computation.onClock) {
-            onClock.put(new JSONObject().put("name", entry.name).put("since", entry.since));
+            onClock.put(new JSONObject().put("id", entry.id).put("empId", entry.empId).put("name", entry.name).put("since", entry.since));
         }
         widget.put("onClock", onClock);
         writeText(new File(context.getFilesDir(), CapWorkerLogic.FILE_WIDGET_STATE), widget.toString());

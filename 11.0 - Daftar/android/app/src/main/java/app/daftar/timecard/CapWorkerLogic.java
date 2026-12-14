@@ -22,6 +22,7 @@ public final class CapWorkerLogic {
     public static final String FILE_NATIVE_STATE = "native-state.json";
     public static final String FILE_PENDING_CLOSURES = "pending-closures.json";
     public static final String FILE_WIDGET_STATE = "widget-state.json";
+    public static final String FILE_WIDGET_OUTS = "widget-outs.json";
     public static final int LIVE_WINDOW_MINUTES = 1440;
     public static final int MAX_CAP_HOURS = 24;
     public static final int REMINDER_WINDOW_HOURS = 3;
@@ -37,7 +38,11 @@ public final class CapWorkerLogic {
         public final String remindTitle;
         public final String subNone;
         public final String subMany;
-        public final String subMore;
+        /** The widget's button, and the one that takes it back. */
+        public final String out;
+        public final String undo;
+        /** What the widget says when a tap could not be saved. */
+        public final String failed;
         /** Half-day marks for 12-hour times; both empty on a 24-hour clock. */
         public final String am;
         public final String pm;
@@ -45,7 +50,7 @@ public final class CapWorkerLogic {
         public final List<EntryInput> entries;
 
         public SnapshotInput(double capHrs, String remindAt, String remindTitle, String subNone,
-                             String subMany, String subMore, String am, String pm,
+                             String subMany, String out, String undo, String failed, String am, String pm,
                              Map<String, String> employeeNames,
                              List<EntryInput> entries) {
             this.capHrs = capHrs;
@@ -53,7 +58,9 @@ public final class CapWorkerLogic {
             this.remindTitle = remindTitle;
             this.subNone = subNone;
             this.subMany = subMany;
-            this.subMore = subMore;
+            this.out = out;
+            this.undo = undo;
+            this.failed = failed;
             this.am = am;
             this.pm = pm;
             this.employeeNames = employeeNames;
@@ -94,10 +101,14 @@ public final class CapWorkerLogic {
     }
 
     public static final class OnClock {
+        public final String id;
+        public final String empId;
         public final String name;
         public final String since;
 
-        public OnClock(String name, String since) {
+        public OnClock(String id, String empId, String name, String since) {
+            this.id = id;
+            this.empId = empId;
             this.name = name;
             this.since = since;
         }
@@ -154,7 +165,9 @@ public final class CapWorkerLogic {
             snap.optString("remindTitle", ""),
             snap.optString("subNone", ""),
             snap.optString("subMany", ""),
-            snap.optString("subMore", ""),
+            snap.optString("out", ""),
+            snap.optString("undo", ""),
+            snap.optString("failed", ""),
             snap.optString("am", ""),
             snap.optString("pm", ""),
             names,
@@ -194,7 +207,7 @@ public final class CapWorkerLogic {
                     closures.add(new Closure(e.id, closureEnd));
                 } else if (ageMin <= LIVE_WINDOW_MINUTES) {
                     String name = in.employeeNames == null ? "?" : in.employeeNames.getOrDefault(e.empId, "?");
-                    onClock.add(new OnClock(name, displayTime(startDt.toLocalTime(), in.am, in.pm)));
+                    onClock.add(new OnClock(e.id, e.empId, name, displayTime(startDt.toLocalTime(), in.am, in.pm)));
                     startedAt.add(startDt);
                 }
             }

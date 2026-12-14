@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react'
 import { useFmt } from '../lib/i18n'
 import type { Feature } from '../lib/news'
-import { AutoOutDemo, BackupsDemo, RemindDemo, ReportDemo, WidgetDemo } from './demos'
+import { AutoOutDemo, BackupsDemo, RemindDemo, ReportDemo, WidgetDemo, WidgetOutDemo } from './demos'
 import { Sheet } from './Sheet'
 
 const DEMOS: Record<Feature, () => ReactNode> = {
+  widgetOut: WidgetOutDemo,
   widget: WidgetDemo,
   autoOut: AutoOutDemo,
   remind: RemindDemo,

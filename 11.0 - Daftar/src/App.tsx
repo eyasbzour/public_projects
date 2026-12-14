@@ -3,10 +3,12 @@ import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
 import { CalendarBlankIcon, ClockIcon, GearSixIcon, UsersIcon, XIcon } from '@phosphor-icons/react'
 import { formatters, translator, useFmt, type Key } from './lib/i18n'
-import { applyAutoClockOut, getState, reopenEntries, useStore } from './lib/store'
+import { applyAutoClockOut, getState, reopenEntries, restoreEntries, save, useStore } from './lib/store'
 import { syncReminders } from './lib/reminders'
-import { applyPendingClosures } from './lib/background'
+import { applyPendingClosures, applyWidgetOuts } from './lib/background'
 import { syncWidget } from './lib/widget'
+import { setTrouble, useTrouble } from './lib/trouble'
+import { entryMinutes } from './lib/pay'
 import { backStack } from './components/hooks'
 import { UpdateAction, updateError, updateHint } from './components/UpdateAction'
 import { showToast, ToastHost } from './components/toast'
@@ -32,20 +34,31 @@ const TABS: [Tab, Key, typeof ClockIcon][] = [
 ]
 
 /**
- * When the app opens or returns: shifts past the auto-close cap close at it, which is said with
+ * When the app opens or returns: shifts clocked out on the widget are written down; shifts past the auto-close cap close at it, which is said with
  * an Undo because it adds paid hours; then an automatic backup is kept if the last is a day old.
  */
 async function openingChecks() {
+  const outs = await applyWidgetOuts() // first: these have their own end, not the cap's
   const pending = await applyPendingClosures()
   const { settings, employees } = getState()
   const closed = [...pending, ...applyAutoClockOut(settings.autoOutHrs)]
+  const f = formatters(settings)
   if (closed.length) {
-    const f = formatters(settings)
     const h = f.hm(settings.autoOutHrs * 60)
     const name = employees.find((e) => e.id === closed[0].empId)?.name ?? ''
     showToast(
       closed.length === 1 ? f.t('toast.autoClosed', { name, date: f.day(closed[0].date), h }) : f.t('toast.autoClosedN', { n: closed.length, h }),
       () => reopenEntries(closed),
+      15_000,
+    )
+  } else if (outs.length) {
+    const { entries } = getState()
+    const name = employees.find((e) => e.id === outs[0].empId)?.name ?? ''
+    const now = entries.find((e) => e.id === outs[0].id) // gone if it ended the minute it began
+    showToast(
+      outs.length > 1 ? f.t('toast.clockedOutAll', { n: outs.length })
+        : now ? f.t('toast.clockedOut', { name, h: f.hm(entryMinutes(now)) }) : f.t('toast.clockOutDropped', { name }),
+      () => restoreEntries(outs),
       15_000,
     )
   }
@@ -61,6 +74,7 @@ export default function App() {
   const opened = useCallback(() => setOpening(false), [])
   const guide = useGuide()
   const guiding = guide !== 'setup' && guide !== 'done'
+  const trouble = useTrouble()
   // the tab the guide's step happens on, when it isn't this one. Adding works on Today only while it is empty.
   const step = guide === 'days' ? tab : guide === 'calendar' ? 'calendar' : guide === 'see' || (guide === 'add' && employees.length > 0) ? 'employees' : 'today'
   const elsewhere = guiding && tab !== step && !(guide === 'add' && tab === 'employees') ? step : null
@@ -105,6 +119,18 @@ export default function App() {
     return () => void sub.then((s) => s.remove())
   }, [])
 
+  // a name tapped on the widget: daftar://person/<id>, from WidgetTapActivity
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const sub = CapApp.addListener('appUrlOpen', ({ url }) => {
+      const id = url.match(/^daftar:\/\/person\/(.+)$/)?.[1]
+      if (!id) return
+      setTab('employees')
+      setEmpId(decodeURIComponent(id))
+    })
+    return () => void sub.then((s) => s.remove())
+  }, [])
+
   // keep the still-on-the-clock reminder in step with open shifts and the chosen time
   useEffect(() => {
     void syncReminders(getState())
@@ -116,8 +142,13 @@ export default function App() {
   }, [entries, employees, settings.lang, settings.clock])
 
   return (
-    <div className={`app${guiding ? ' has-guide' : ''}`}>
-      {guiding && <GuideNote tab={tab} person={tab === 'employees' && empId != null} go={elsewhere && `nav.${elsewhere}`} />}
+    <div className={`app${guiding || trouble ? ' has-top' : ''}`}>
+      {(guiding || trouble) && (
+        <div>
+          {guiding && <GuideNote tab={tab} person={tab === 'employees' && empId != null} go={elsewhere && `nav.${elsewhere}`} />}
+          <TroubleBar />
+        </div>
+      )}
       <main className="screen" key={tab}>
         <UpdateBanner />
         {guide === 'done' && !opening && <NewsBanner />}
@@ -143,6 +174,21 @@ export default function App() {
       </nav>
       <GuideSetup open={guide === 'setup' && !opening} />
       {opening && <Opening onDone={opened} />}
+    </div>
+  )
+}
+
+/** Over every screen, so it is seen wherever the list is scrolled to. A failed save stays until one works. */
+function TroubleBar() {
+  const trouble = useTrouble()
+  const { t } = useFmt()
+  if (!trouble) return null
+  return (
+    <div className="trouble" role="alert">
+      <span>{t(`trouble.${trouble}`)}</span>
+      {trouble === 'save'
+        ? <button className="btn btn-secondary btn-small" onClick={save}>{t('trouble.retry')}</button>
+        : <button className="icon-btn" aria-label={t('common.close')} onClick={() => setTrouble(trouble, false)}><XIcon size={18} /></button>}
     </div>
   )
 }

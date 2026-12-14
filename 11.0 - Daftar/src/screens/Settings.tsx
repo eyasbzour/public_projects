@@ -3,7 +3,7 @@ import { CaretRightIcon, DownloadSimpleIcon } from '@phosphor-icons/react'
 import { Capacitor } from '@capacitor/core'
 import { CURRENCIES, useFmt } from '../lib/i18n'
 import { addHours, isoDate } from '../lib/dates'
-import { getState, parseNum, saveSettings, useStore } from '../lib/store'
+import { getState, numText, parseNum, saveSettings, useStore } from '../lib/store'
 import { type Lang, type PayBy, type Theme } from '../lib/types'
 import { Field, Segmented } from '../components/ui'
 import { UpdateAction, updateError, updateHint } from '../components/UpdateAction'
@@ -22,7 +22,7 @@ import { APP_VERSION, checkForUpdate, DEVELOPER_HANDLE, DEVELOPER_PHONE, DEVELOP
  * that 0 turns off: an empty field means 0 too, and shows this word.
  */
 export function NumberInput({ value, onCommit, min = 0, max = Infinity, suffix, off }: { value: number; onCommit: (n: number) => void; min?: number; max?: number; suffix?: string; off?: string }) {
-  const show = (v: number) => (off && !v ? '' : String(v))
+  const show = (v: number) => (off && !v ? '' : numText(v))
   const read = (s: string) => (off && !s.trim() ? 0 : parseNum(s))
   const [text, setText] = useState(show(value))
   const n = read(text)
@@ -40,7 +40,7 @@ export function NumberInput({ value, onCommit, min = 0, max = Infinity, suffix, 
           const v = read(e.target.value)
           if (v >= min && v <= max) onCommit(v)
         }}
-        onBlur={() => { if (!valid || (off && !n)) setText(show(value)) }}
+        onBlur={() => setText(show(value))}
       />
       {suffix && !(off && !text) && <span className="suffix">{suffix}</span>}
     </span>

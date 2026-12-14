@@ -1,6 +1,6 @@
 export type Lang = 'en' | 'ar'
 export type Theme = 'system' | 'light' | 'dark'
-/** Employees list order: by name, by this month's pay (highest first), or by who worked last. */
+/** Employees list order: by name, by pay in the chosen period (highest first), or by who worked last. */
 export type EmpSort = 'name' | 'pay' | 'recent'
 /** Pay by the hour (rate, overtime at rate x multiplier) or by the day (a day wage, a fixed amount per extra hour). */
 export type PayBy = 'hour' | 'day'

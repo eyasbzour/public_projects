@@ -16,7 +16,11 @@
         <!-- Keep the page inside the status and navigation bars. Android 15+ draws every app
              edge to edge, so it needs to be told that this app lays itself out. -->
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
-        <item name="android:statusBarColor">@color/splash_background</item>
+        <!-- behind the bars, the page's own colour, so it reads as one sheet. On Android 15+ with the bars
+             see-through that is the window's background. -->
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
     </style>
 
 

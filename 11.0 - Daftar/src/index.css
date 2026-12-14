@@ -30,7 +30,7 @@
   font-size: 16px;
   line-height: 1.45;
   color: var(--text);
-  background: var(--bg);
+  background: var(--surface); /* a phone's browser paints the strip under the page with this: the tabs' colour */
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
@@ -63,7 +63,7 @@ a { color: var(--accent-text); }
 /* ---------- shell ---------- */
 /* 100vh first: WebViews before Chrome 108 do not know dvh, and the tab bar then slides under the
    phone's navigation bar. Newer WebViews take the dvh line, which follows the toolbar's height. */
-.app { --pick-bar: 73px; display: grid; grid-template-rows: 1fr auto; height: 100vh; height: 100dvh; padding-top: var(--safe-top); }
+.app { --pick-bar: 73px; background: var(--bg); display: grid; grid-template-rows: 1fr auto; height: 100vh; height: 100dvh; padding-top: var(--safe-top); }
 /* The status bar's height is kept on .app, outside the scrolling screen, so nothing scrolls behind
    the status bar. The screen has no top padding of its own: a sticky search at top 0 then sits
    right under the status bar in every WebView, whether or not it counts the scroller's padding. */
@@ -525,7 +525,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
    in 80ms and what comes starts at 60ms, so two words never sit on top of each other. */
 .list-head { min-height: 44px; }
 .list-head-swap { flex: 1; min-width: 0; display: grid; align-items: center; }
-.when-not > span:first-child { flex: none; } /* the count stays on one line */
+.when-not > span:first-child:not(.spacer) { flex: none; } /* the count stays on one line */
 .list-head-swap > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .list-head .pick-all { margin-inline: 14px 6px; } /* the All box lines up with the row boxes below */
 .when-picking, .when-not, .btn-swap > span, .clock-row > .btn { transition: transform 120ms var(--ease), background-color 150ms var(--ease), opacity 160ms var(--ease) 60ms, visibility 0ms 60ms; }
@@ -559,18 +559,20 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .opening { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; overflow: hidden; border: 0; padding: 0; background: none; perspective: 1600px; }
 .opening:focus-visible { box-shadow: none; outline: none; }
 .opening-page, .opening-cover { position: absolute; inset: 0; }
-.opening-page {
+.opening-page { background: var(--bg); }
+.opening-page::before {
+  content: ""; position: absolute; inset: 0;
   background:
     linear-gradient(var(--margin), var(--margin)) right 13% top / 1.5px 100% no-repeat,
-    repeating-linear-gradient(#0000 0 43px, var(--line) 43px 44px),
-    var(--bg);
+    repeating-linear-gradient(#0000 0 43px, var(--line) 43px 44px);
+  mask-image: linear-gradient(#0000, #000 88px calc(100% - 88px), #0000); /* gone before the system bars, where the page may end */
   --margin: light-dark(oklch(0.75 0.11 78 / 0.6), oklch(0.75 0.11 78 / 0.4)); /* the icon's margin rule */
 }
 .opening-word { position: relative; }
 .opening-word .wordmark { width: min(62vw, 300px); transform-origin: 0 0; }
-/* the Android splash over again, so the one opens out of the other: splash_background, and
-   ic_launcher_foreground's word at its size. */
-.opening-cover { display: grid; place-items: center; background: #00572d; transform-origin: 100% 50%; backface-visibility: hidden; animation: cover-open 760ms cubic-bezier(0.77, 0, 0.175, 1) 260ms both; }
+/* the web version's cover, the Android splash over again: splash_background, and ic_launcher_foreground's
+   word at its size. On Android the splash itself opens (MainActivity). */
+.opening-cover { display: grid; place-items: center; background: #00572d; transform-origin: 100% 50%; backface-visibility: hidden; animation: cover-open 760ms cubic-bezier(0.77, 0, 0.175, 1) 110ms both; }
 .opening-cover .wordmark { width: 124px; color: #f3f9f4; filter: drop-shadow(0 2px 4px oklch(0.22 0.06 155 / 0.45)); }
 .opening.is-leaving { pointer-events: none; }
 .opening.is-leaving .opening-page { opacity: 0; transition: opacity 420ms ease 100ms; }
@@ -578,7 +580,16 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 @keyframes cover-open { to { transform: rotateY(105deg); } } /* from the right, as an Arabic notebook does */
 
 /* ---------- the first-run guide: a note over the screen, and a pencil loop round the next button ---------- */
-.app.has-guide { grid-template-rows: auto 1fr auto; }
+.app.has-top { grid-template-rows: auto 1fr auto; } /* the guide's note, or something that could not be saved */
+.trouble {
+  display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 16px;
+  border-bottom: 1px solid var(--danger);
+  background: light-dark(oklch(0.95 0.03 25), oklch(0.28 0.05 25)); color: var(--text);
+  font-size: 14px; line-height: 1.4; font-weight: 600;
+}
+[dir="rtl"] .trouble { padding: 10px 16px 10px 8px; }
+.trouble span { flex: 1; min-width: 0; text-wrap: pretty; }
+.trouble button { flex: none; }
 .guide {
   display: grid; gap: 2px; padding: 12px 8px 4px 16px;
   border-bottom: 1px solid var(--line);
@@ -640,17 +651,35 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 @keyframes demo-taller { from { clip-path: inset(0 0 40px 0 round 16px); } }
 .demo-widget strong { display: flex; align-items: center; justify-content: space-between; height: 32px; padding-bottom: 6px; font-size: 13px; font-weight: 400; color: #bfe3cd; }
 .demo-widget .wordmark { width: 32px; color: #f3f9f4; }
-.demo-widget > span { position: relative; display: flex; justify-content: space-between; align-items: center; height: 28px; border-top: 1px solid #f3f9f424; font-size: 14px; animation: demo-rise 320ms var(--ease) var(--d) both; }
-/* the margin rule between the names and the times, as on the widget */
-.demo-widget > span > span { display: grid; align-items: center; width: 84px; height: 100%; padding-inline-start: 12px; border-inline-start: 1.5px solid #f0c27b; color: #bfe3cd; }
-.demo-widget em { position: absolute; inset-inline-start: 16px; top: 103px; font-style: normal; font-size: 12px; color: #bfe3cd; opacity: 0; animation: demo-more 1900ms linear both; }
-@keyframes demo-more { 0%, 35% { opacity: 0; } 45%, 90% { opacity: 1; } 100% { opacity: 0; } }
+.demo-widget > span { position: relative; display: flex; align-items: center; gap: 10px; height: 28px; border-top: 1px solid #f3f9f424; font-size: 14px; animation: demo-rise 320ms var(--ease) var(--d) both; }
+.demo-widget b { margin-inline-end: auto; }
+.demo-widget > span > span { color: #bfe3cd; font-size: 12.5px; }
+/* the margin rule between the times and the buttons, as on the widget */
+.demo-widget em { display: grid; place-items: center; width: 60px; height: 100%; margin-inline-end: -16px; border-inline-start: 1.5px solid #f0c27b; font-size: 13px; font-style: normal; font-weight: 700; }
 .demo-hand { position: absolute; top: 186px; left: calc(50% - 14px); color: light-dark(oklch(0.24 0.012 150), #fff); filter: drop-shadow(0 2px 4px oklch(0 0 0 / 0.3)); opacity: 0; animation: demo-pull 1900ms linear 1150ms both; }
 @keyframes demo-pull {
   0% { opacity: 0; transform: translateY(-16px); }
   14%, 29% { opacity: 1; transform: translateY(-40px); animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1); }
   69%, 82% { opacity: 1; transform: none; }
   100% { opacity: 0; transform: none; }
+}
+
+/* clock-out: the rows at the widget's own height; the hand taps the second button, and the row answers at 1750ms */
+.demo-widget-out { height: 232px; animation: demo-land 420ms var(--ease) 80ms both; }
+.demo-widget-out > span { height: 48px; font-size: 15px; }
+.demo-widget-out .demo-swap { --d: 1750ms; justify-items: end; }
+.demo-widget-out em.demo-swap { justify-items: center; }
+.demo-widget-out .is-out b { color: #bfe3cd; animation: demo-muted 200ms ease 1750ms both; }
+@keyframes demo-muted { from { color: #f3f9f4; } }
+.demo-widget-out .is-out::after { content: ""; position: absolute; inset-block: 0; inset-inline-end: -16px; width: 60px; background: #fff; opacity: 0; animation: demo-flash 420ms ease 1620ms both; }
+@keyframes demo-flash { 30% { opacity: 0.22; } }
+.demo-tap { top: 140px; left: auto; inset-inline-end: 28px; animation: demo-tap 1700ms linear 850ms both; }
+@keyframes demo-tap {
+  0% { opacity: 0; transform: translateY(34px); animation-timing-function: var(--ease); }
+  34% { opacity: 1; transform: none; }
+  45% { opacity: 1; transform: scale(0.86); }
+  56%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(10px); }
 }
 
 /* auto-close: twelve hours go by in 2.2s, then the row lets go and the message comes up */

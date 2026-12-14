@@ -25,6 +25,14 @@
 
         </activity>
 
+        <!-- taps on the widget's rows: unseen, and a task of its own so it never brings the app forward -->
+        <activity
+            android:name=".WidgetTapActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <receiver
             android:name=".DaftarWidgetProvider"
             android:exported="false"
