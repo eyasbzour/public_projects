@@ -35,10 +35,16 @@ test('parseNum: only the first comma becomes a dot, so 1,000 reads as 1', () => 
   assert.ok(Number.isNaN(parseNum('1,2,3')))
 })
 
-test('parseNum: strict — junk and Arabic-Indic digits are NaN (Number does not parse them)', () => {
+test('parseNum: strict, junk is NaN', () => {
   assert.ok(Number.isNaN(parseNum('abc')))
   assert.ok(Number.isNaN(parseNum('12abc')))
-  assert.ok(Number.isNaN(parseNum('١٢٣')))
+})
+
+test('parseNum: Arabic and Persian digits, with their decimal and thousands marks', () => {
+  assert.equal(parseNum('١٢٣'), 123)
+  assert.equal(parseNum('۴۵۶'), 456)
+  assert.equal(parseNum('٧٫٥'), 7.5)
+  assert.equal(parseNum('١٬٢٥٠٫٥'), 1250.5)
 })
 
 test('parseNum: exponent notation goes through Number', () => {

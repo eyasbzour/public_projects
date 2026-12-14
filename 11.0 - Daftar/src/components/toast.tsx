@@ -27,8 +27,8 @@ export function hideToast() {
 
 /**
  * An open sheet is a modal dialog: everything outside it is inert, even if painted above it.
- * So while a sheet is open the toast renders inside it, pinned to its bottom; otherwise it floats
- * above the tab bar. It moves when a sheet closes or goes away.
+ * So while a sheet is open the toast renders inside it, pinned to its bottom; otherwise it is a bar
+ * right on top of the tab bar, which comes after it in App. It moves when a sheet closes or goes away.
  */
 export function ToastHost() {
   const toast = useSyncExternalStore((cb) => (subs.add(cb), () => subs.delete(cb)), () => current)
@@ -50,7 +50,7 @@ export function ToastHost() {
   if (!toast) return null
   // direct children only: closed sheets nested inside an open one (its pickers) must not match
   const sheet = [...document.querySelectorAll('dialog[open] > .sheet-body')].at(-1)
-  return createPortal(
+  const host = (
     <div className={`toast-host${sheet ? ' in-sheet' : ''}`} role="status" aria-live="polite">
       <div className="toast" key={toast.id}>
         <span>{toast.message}</span>
@@ -60,7 +60,7 @@ export function ToastHost() {
           </button>
         )}
       </div>
-    </div>,
-    sheet ?? document.body,
+    </div>
   )
+  return sheet ? createPortal(host, sheet) : <div className="toast-slot">{host}</div>
 }

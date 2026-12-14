@@ -7,6 +7,7 @@ import { setGuide, useGuide } from '../lib/guide'
 import { useStore } from '../lib/store'
 import { PencilRing } from '../components/Guide'
 import { EmployeePicker } from '../components/pickers/EmployeePicker'
+import { MonthPicker } from '../components/pickers/MonthPicker'
 import { useNow } from '../components/hooks'
 import { DaySheet } from './Day'
 
@@ -24,10 +25,11 @@ export function Calendar() {
   const guide = useGuide()
   // which way the last month change went, so the new month slides in from that side
   const [moved, setMoved] = useState<'next' | 'prev' | null>(null)
-  const go = (step: 1 | -1) => {
-    setMonth(new Date(month.getFullYear(), month.getMonth() + step, 1))
-    setMoved(step > 0 ? 'next' : 'prev')
+  const show = (to: Date) => {
+    setMoved(to > month ? 'next' : 'prev')
+    setMonth(to)
   }
+  const go = (step: 1 | -1) => show(new Date(month.getFullYear(), month.getMonth() + step, 1))
   const thisMonth = now
   const isThisMonth = month.getFullYear() === thisMonth.getFullYear() && month.getMonth() === thisMonth.getMonth()
 
@@ -77,16 +79,15 @@ export function Calendar() {
 
   const weekday = new Intl.DateTimeFormat(f.locale, { weekday: 'short' })
   const heads = Array.from({ length: 7 }, (_, i) => weekday.format(new Date(2026, 0, 4 + ((settings.weekStart + i) % 7)))) // 4 Jan 2026 is a Sunday
-  const title = new Intl.DateTimeFormat(f.locale, { month: 'long', year: 'numeric' }).format(month)
 
   return (
     <>
       <header className="top">
-        <h1>{title}</h1>
+        <MonthPicker value={month} onChange={show} empId={filter || undefined} />
         <div className="top-actions">
           {/* away from this month: one tap back to it */}
           {!isThisMonth && (
-            <button className="btn btn-secondary btn-small" onClick={() => { setMoved(month < thisMonth ? 'next' : 'prev'); setMonth(new Date(thisMonth.getFullYear(), thisMonth.getMonth(), 1)) }}>
+            <button className="btn btn-secondary btn-small" onClick={() => show(new Date(thisMonth.getFullYear(), thisMonth.getMonth(), 1))}>
               {t('nav.today')}
             </button>
           )}

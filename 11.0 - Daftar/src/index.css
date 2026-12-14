@@ -63,7 +63,7 @@ a { color: var(--accent-text); }
 /* ---------- shell ---------- */
 /* 100vh first: WebViews before Chrome 108 do not know dvh, and the tab bar then slides under the
    phone's navigation bar. Newer WebViews take the dvh line, which follows the toolbar's height. */
-.app { display: grid; grid-template-rows: 1fr auto; height: 100vh; height: 100dvh; padding-top: var(--safe-top); }
+.app { --pick-bar: 73px; display: grid; grid-template-rows: 1fr auto; height: 100vh; height: 100dvh; padding-top: var(--safe-top); }
 /* The status bar's height is kept on .app, outside the scrolling screen, so nothing scrolls behind
    the status bar. The screen has no top padding of its own: a sticky search at top 0 then sits
    right under the status bar in every WebView, whether or not it counts the scroller's padding. */
@@ -218,7 +218,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .segmented button:active { transform: scale(0.97); } /* gives under the finger, like .btn */
 .segmented button[aria-checked="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px oklch(0.2 0.02 150 / 0.12); }
 
-.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .actions { display: flex; align-items: center; gap: 4px; padding-top: 4px; }
 
@@ -375,7 +375,8 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .ledger dd { font-size: 17px; font-weight: 600; }
 .ledger-pay dd { font-size: 19px; font-weight: 700; color: var(--accent-text); }
 
-.period { display: grid; gap: 10px; }
+.period { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (max-width: 374px) { .period .row-2 .picker svg { display: none; } } /* the whole date fits without its icon */
 .period-dates { margin: -4px 0 0; font-size: 13px; text-align: center; }
 .export { display: grid; gap: 6px; }
 .export-btn { width: 100%; }
@@ -393,6 +394,20 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .format-hint { font-size: 13px; color: var(--muted); }
 
 /* ---------- calendar ---------- */
+/* the month over its year, so a long month name never wraps and the days below stay put; it opens the months */
+.cal-title { display: grid; justify-items: start; margin-inline-start: -8px; padding: 2px 8px; border-radius: var(--r); font: inherit; letter-spacing: inherit; text-align: start; white-space: nowrap; transition: transform 160ms var(--ease); }
+.cal-title:active { background: var(--surface-2); transform: scale(0.98); }
+.cal-title-year { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 500; letter-spacing: 0; line-height: 1.4; color: var(--muted); }
+.months-year { font-size: 20px; }
+.months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.month { display: grid; align-content: center; justify-items: center; min-height: 60px; border-radius: var(--r); border: 1px solid transparent; font-size: 15px; transition: transform 160ms var(--ease); }
+.month:active { transform: scale(0.96); }
+.month-hours { min-height: 1.4em; font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--muted); }
+.month.has-time { background: var(--surface-2); }
+.month.is-future { color: var(--muted); }
+.month.is-today { border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
+.month[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.month[aria-pressed="true"] .month-hours { color: inherit; }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; touch-action: pan-y; } /* sideways swipes turn the month */
 .cal-head { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); padding-bottom: 2px; }
 @media (max-width: 374px) { .cal-head { font-size: 10px; } } /* Arabic has no short day names, and they must fit a seventh */
@@ -414,13 +429,13 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .cal-legend-ot { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--accent); }
 .cal-legend-paid { color: var(--accent); }
-/* a new month slides in a little from the side it came from: quick, it happens often */
-.cal.from-next { animation: cal-in-next 200ms var(--ease) both; }
-.cal.from-prev { animation: cal-in-prev 200ms var(--ease) both; }
+/* a new month, or year of months, slides in a little from the side it came from: quick, it happens often */
+:is(.cal, .months).from-next { animation: cal-in-next 200ms var(--ease) both; }
+:is(.cal, .months).from-prev { animation: cal-in-prev 200ms var(--ease) both; }
 @keyframes cal-in-next { from { opacity: 0.3; transform: translateX(16px); } }
 @keyframes cal-in-prev { from { opacity: 0.3; transform: translateX(-16px); } }
-[dir="rtl"] .cal.from-next { animation-name: cal-in-prev; }
-[dir="rtl"] .cal.from-prev { animation-name: cal-in-next; }
+[dir="rtl"] :is(.cal, .months).from-next { animation-name: cal-in-prev; }
+[dir="rtl"] :is(.cal, .months).from-prev { animation-name: cal-in-next; }
 .cal-num { font-size: 15px; }
 .cal-hours { font-size: 11px; font-weight: 600; color: var(--muted); min-height: 1.2em; }
 .cal-day.has-time { background: var(--surface-2); }
@@ -510,6 +525,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
    in 80ms and what comes starts at 60ms, so two words never sit on top of each other. */
 .list-head { min-height: 44px; }
 .list-head-swap { flex: 1; min-width: 0; display: grid; align-items: center; }
+.when-not > span:first-child { flex: none; } /* the count stays on one line */
 .list-head-swap > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .list-head .pick-all { margin-inline: 14px 6px; } /* the All box lines up with the row boxes below */
 .when-picking, .when-not, .btn-swap > span, .clock-row > .btn { transition: transform 120ms var(--ease), background-color 150ms var(--ease), opacity 160ms var(--ease) 60ms, visibility 0ms 60ms; }
@@ -530,7 +546,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .list .emp-row > .emp-main { padding-inline-end: 28px; } /* room to slide without reaching the figures */
 .pick-all { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); min-height: 44px; }
 /* slides up from the tab bar and sits flush on it */
-.pick-bar { order: 2; position: sticky; bottom: 0; z-index: 3; display: none; gap: 8px; justify-content: flex-end; align-items: center; min-height: 73px; margin: -24px -16px 0; padding: 12px 16px; transform: translateY(100%); transition: transform 200ms var(--ease), display 200ms allow-discrete; background: var(--surface); border-top: 1px solid var(--line); }
+.pick-bar { order: 2; position: sticky; bottom: 0; z-index: 3; display: none; gap: 8px; justify-content: flex-end; align-items: center; min-height: var(--pick-bar); margin: -24px -16px 0; padding: 12px 16px; transform: translateY(100%); transition: transform 200ms var(--ease), display 200ms allow-discrete; background: var(--surface); border-top: 1px solid var(--line); }
 .pick-bar.is-on { display: flex; transform: none; }
 @starting-style { .pick-bar.is-on { transform: translateY(100%); } }
 .pick-bar .btn { flex: 1 1 0; min-height: 48px; }
@@ -704,12 +720,13 @@ span.demo-write { font-size: 13px; color: oklch(0.48 0.012 150); }
 .demo-paper :is(th, td):last-child { text-align: end; }
 
 /* ---------- toast ---------- */
-.toast-host {
-  position: fixed; inset-inline: 16px; bottom: calc(var(--safe-bottom) + 80px); z-index: 20;
-  display: grid; justify-items: center; pointer-events: none;
-}
+/* the slot takes no room between the screen and the tabs, and the message stands on its floor: flush
+   with the tabs whatever their height */
+.toast-slot { position: relative; z-index: 20; }
+.toast-host { position: absolute; inset-inline: 0; bottom: 0; overflow: hidden; display: grid; pointer-events: none; }
+.app:has(.pick-bar.is-on) .toast-host { bottom: var(--pick-bar); } /* on top of the Select bar, not over it */
 /* inside an open sheet: pinned to the bottom of what's visible */
-.toast-host.in-sheet { position: sticky; inset: auto; bottom: 12px; margin-top: 16px; z-index: 2; }
+.toast-host.in-sheet { position: sticky; inset: auto; bottom: 12px; margin-top: 16px; z-index: 2; overflow: visible; justify-items: center; }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 12px;
   min-height: 48px; padding: 0 8px 0 16px; border-radius: var(--r);
@@ -718,6 +735,9 @@ span.demo-write { font-size: 13px; color: oklch(0.48 0.012 150); }
   animation: toast-in 220ms var(--ease);
 }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+/* a bar as wide as the tabs, its text in line with the screen above */
+.toast-slot .toast { justify-content: space-between; min-height: 52px; padding-inline: max(16px, calc(50% - 304px)) max(4px, calc(50% - 316px)); border-radius: 0; box-shadow: none; animation-name: toast-rise; }
+@keyframes toast-rise { from { transform: translateY(100%); } } /* up from behind the tabs */
 .toast-undo { min-height: 44px; padding: 0 12px; border-radius: var(--r); font-weight: 700; color: var(--accent-soft); }
 
 /* ---------- time picker ---------- */
@@ -835,7 +855,7 @@ span.demo-write { font-size: 13px; color: oklch(0.48 0.012 150); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-property: opacity, color, background-color, border-color, box-shadow !important; scroll-behavior: auto !important; }
   .btn:active, .icon-btn:active, .cal-day:active, .day-paid:active svg { transform: none !important; }
-  .toast, .cal.from-next, .cal.from-prev { animation-name: fade !important; }
+  .toast, :is(.cal, .months).from-next, :is(.cal, .months).from-prev { animation-name: fade !important; }
   .demo, .demo *, .pencil-ring path { animation: none !important; } /* a demo is its last frame */
   .row-trace { display: none !important; } /* the ring that runs round a new row: its colour flash stays */
 }

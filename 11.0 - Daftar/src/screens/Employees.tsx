@@ -168,6 +168,8 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
               <SelectToggle picking={picked != null} onClick={() => setPicked(picked ? null : new Set())} />
             </div>
           )}
+          {/* most pay in which period: chosen right here, where the order depends on it */}
+          {sort === 'pay' && employees.length >= 3 && shown.length > 0 && <PeriodPicker state={period} />}
           {shown.length === 0 && <p className="muted pad">{t('emp.noMatch', { q })}</p>}
           {shown.length > 0 && <ul className={`list${picking}`}>
             {shown.map((e, i) => {

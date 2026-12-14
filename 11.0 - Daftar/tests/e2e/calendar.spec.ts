@@ -40,6 +40,22 @@ test('month heading follows next/previous, and the Today button returns', async 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(monthHeading())
 })
 
+test('the title opens a year of months with their hours, to jump to any month of any year', async ({ page }) => {
+  const year = new Date().getFullYear()
+  await seedState(page, makeState({
+    employees: [employee({ id: 'e1', name: 'Rami' })],
+    entries: [entry({ id: 'n1', empId: 'e1', date: `${year - 2}-03-10`, hours: 7 })],
+  }))
+  await page.goto('/')
+  await gotoTab(page, 'Calendar')
+
+  await page.getByRole('heading', { level: 1 }).getByRole('button').click()
+  await openDialog(page).getByRole('button', { name: 'Previous year' }).click()
+  await openDialog(page).getByRole('button', { name: 'Previous year' }).click()
+  await openDialog(page).getByRole('button', { name: 'March, 7h' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`March ${year - 2}`)
+})
+
 test('a day where everyone who worked is paid shows the paid tick and legend', async ({ page }) => {
   const { state, paidDay } = seeded()
   await seedState(page, state)

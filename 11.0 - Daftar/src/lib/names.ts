@@ -2,7 +2,7 @@
 import type { Employee } from './types'
 
 /** Arabic-Indic and Persian digits as 0-9, so ٠٥٩٩ finds 0599. */
-const asciiDigits = (s: string) => s.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 0xf))
+export const asciiDigits = (s: string) => s.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 0xf))
 
 /**
  * How a name is compared in search: case, accents (Ömer = omer), Arabic short vowels and tatweel

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { autoCloseEnd, entryMinutes, isLive, isOpen } from './pay'
 import { isoDate, nowHM } from './dates'
+import { asciiDigits } from './names'
 import type { Employee, Entry, Payment, Settings, State, Tombstone } from './types'
 
 const KEY = 'daftar.v1'
@@ -69,8 +70,13 @@ export function replaceState(next: Partial<State>): State {
   return before
 }
 
-/** Strict number parse that also accepts a decimal comma. Empty or junk gives NaN. */
-export const parseNum = (s: string) => (s.trim() ? Number(s.trim().replace(',', '.')) : NaN)
+/** Strict number parse that also accepts a decimal comma and Arabic or Persian digits. Empty or junk gives NaN. */
+export const parseNum = (s: string) => {
+  const n = asciiDigits(s.trim())
+    .replace(/\u066C/g, '') // Arabic thousands mark
+    .replace(/[,\u066B\u060C]/, '.') // comma, Arabic decimal mark, Arabic comma
+  return n ? Number(n) : NaN
+}
 
 /* ---------- actions ---------- */
 

@@ -32,7 +32,7 @@ test('search finds a phone by its Arabic-Indic digits', async ({ page }) => {
   await expect(names(page)).toHaveText(['Sami'])
 })
 
-test('list sorts by name, most pay this month, then most recent', async ({ page }) => {
+test('list sorts by name, most pay in the chosen period, then most recent', async ({ page }) => {
   const now = new Date()
   const firstOfMonth = isoOf(new Date(now.getFullYear(), now.getMonth(), 1))
   // Pay entries on the 1st: Zaid earns most. Recent entries: Rami today, Amal 3 days ago.
@@ -57,10 +57,14 @@ test('list sorts by name, most pay this month, then most recent', async ({ page 
   await expect(names(page)).toHaveText(['Amal', 'Rami', 'Zaid'])
 
   await page.getByRole('button', { name: 'Name (A–Z)' }).click()
-  await openDialog(page).getByRole('option', { name: 'Most pay this month' }).click()
+  await openDialog(page).getByRole('option', { name: 'Most pay in period' }).click()
   await expect(names(page)).toHaveText(['Zaid', 'Rami', 'Amal'])
 
-  await page.getByRole('button', { name: 'Most pay this month' }).click()
+  // the period it ranks by is chosen above the list: nobody worked last month, so back to name order
+  await page.getByRole('radio', { name: 'Last month' }).click()
+  await expect(names(page)).toHaveText(['Amal', 'Rami', 'Zaid'])
+
+  await page.getByRole('button', { name: 'Most pay in period' }).click()
   await openDialog(page).getByRole('option', { name: 'Worked most recently' }).click()
   await expect(names(page)).toHaveText(['Rami', 'Amal', 'Zaid'])
 })
