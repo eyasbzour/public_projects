@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { addHoursHM, daysAgoIso, employee, entry, hmOf, isoOf, makeState, minutesAgo } from '../helpers/state.ts'
-import { listRow, seedState, storedState, toast } from './helpers/seed.ts'
+import { listRow, openDialog, pickTime, seedState, storedState, toast } from './helpers/seed.ts'
 
 const rowFor = (page: import('@playwright/test').Page, name: string) =>
   listRow(page, name)
@@ -105,4 +105,32 @@ test('auto-close control: with the cap off (0) the same open shift stays open', 
 
   await expect(rowFor(page, 'Rami').getByRole('button', { name: 'Clock out' })).toBeVisible()
   await expect.poll(async () => (await storedState(page)).entries.find((e) => e.id === 'x1')?.end).toBeUndefined()
+})
+
+test('clocking out a shift forgotten for days asks when it ended', async ({ page }) => {
+  await seedState(page, makeState({
+    settings: { rate: 20 },
+    employees: [employee({ id: 'e1', name: 'Rami' })],
+    entries: [entry({ id: 'x1', empId: 'e1', date: daysAgoIso(3), start: '08:00' })],
+  }))
+  await page.goto('/')
+  await rowFor(page, 'Rami').getByRole('button', { name: 'Clock out' }).click()
+  const sheet = openDialog(page)
+  await expect(sheet).toContainText('When did Rami finish?')
+  await pickTime(page, 'End', '16:00')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await storedState(page)).entries.map((e) => [e.date, e.start, e.end])).toEqual([[daysAgoIso(3), '08:00', '16:00']])
+  await expect(sheet).toHaveCount(0)
+})
+
+test('people ticked before a search are still clocked in with the rest', async ({ page }) => {
+  const names = ['Adam', 'Basma', 'Dina', 'Farid', 'Huda', 'Karim', 'Lina', 'Nour', 'Rami']
+  await seedState(page, makeState({ settings: { rate: 20 }, employees: names.map((name) => employee({ name })) }))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Select' }).click()
+  await rowFor(page, 'Adam').getByRole('checkbox').check()
+  await page.getByPlaceholder('Search employees').fill('ram')
+  await rowFor(page, 'Rami').getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Clock in (2)' }).click()
+  await expect.poll(async () => (await storedState(page)).entries.length).toBe(2)
 })

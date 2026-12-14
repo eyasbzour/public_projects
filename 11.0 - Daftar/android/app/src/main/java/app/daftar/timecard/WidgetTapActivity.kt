@@ -50,17 +50,20 @@ class WidgetTapActivity : Activity() {
 object WidgetOuts {
     private fun file(context: Context) = File(context.filesDir, CapWorkerLogic.FILE_WIDGET_OUTS)
 
-    @JvmStatic
-    fun read(context: Context): Map<String, Long> = try {
+    /** Throws when there is a file and it can't be read. */
+    private fun load(context: Context): Map<String, Long> {
+        if (!file(context).exists()) return emptyMap()
         val json = JSONObject(file(context).readText())
-        json.keys().asSequence().associateWith { json.getLong(it) }
-    } catch (e: Exception) {
-        emptyMap() // no file: nothing is waiting
+        return json.keys().asSequence().associateWith { json.getLong(it) }
     }
+
+    /** What is waiting. A damaged file shows as nothing: the app says so when it opens. */
+    @JvmStatic
+    fun read(context: Context): Map<String, Long> = try { load(context) } catch (e: Exception) { emptyMap() }
 
     /** Clocks a shift out at `at`, or takes that back with null. False when it could not be saved: nothing changed then. */
     fun set(context: Context, shift: String, at: Long?): Boolean {
-        val outs = read(context).toMutableMap()
+        val outs = try { load(context).toMutableMap() } catch (e: Exception) { return false }
         if (at == null) outs.remove(shift) else outs[shift] = at
         return NotebookPlugin.replace(file(context), JSONObject(outs as Map<*, *>).toString())
     }

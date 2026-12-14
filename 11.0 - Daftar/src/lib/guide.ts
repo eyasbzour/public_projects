@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { onDevice } from './onDevice'
 import { getState, openEntry, useStore } from './store'
 import type { Employee, Entry } from './types'
 
@@ -9,29 +9,23 @@ import type { Employee, Entry } from './types'
  */
 export type GuideStep = 'setup' | 'add' | 'clock' | 'see' | 'calendar' | 'days' | 'done'
 
-/** Device-local, like the dismissed update: it must not travel in backups. */
-const GUIDE_KEY = 'daftar.guide'
+export type Tab = 'today' | 'calendar' | 'employees' | 'settings'
 
-let step: GuideStep = (() => {
-  try {
-    const saved = localStorage.getItem(GUIDE_KEY) as GuideStep | null
-    if (saved) return saved
-  } catch { /* storage unavailable: decided from the notebook each time */ }
-  return getState().employees.length ? 'done' : 'setup'
-})()
-const subs = new Set<() => void>()
-
-export function setGuide(next: GuideStep) {
-  step = next
-  try { localStorage.setItem(GUIDE_KEY, next) } catch { /* it starts over next time */ }
-  subs.forEach((f) => f())
+/** The tab a step needs you to go to, or null when it can be done here. Adding works on Today only while it is empty. */
+export function guideTab(step: GuideStep, tab: Tab, people: number): Tab | null {
+  if (step === 'setup' || step === 'days' || step === 'done' || (step === 'add' && tab === 'employees')) return null
+  const at = step === 'calendar' ? 'calendar' : step === 'see' || (step === 'add' && people) ? 'employees' : 'today'
+  return at === tab ? null : at
 }
+
+const step = onDevice<GuideStep>('daftar.guide', (saved) => (saved as GuideStep | null) ?? (getState().employees.length ? 'done' : 'setup'))
+export const setGuide = step.set
 // someone who already keeps people here isn't new, also after deleting them all later
-if (step === 'done') setGuide('done')
+if (step.get() === 'done') setGuide('done')
 
 /** The step to show. With nobody in the notebook (deleted half-way), it is back to adding someone. */
 export function useGuide(): GuideStep {
-  const at = useSyncExternalStore((cb) => (subs.add(cb), () => subs.delete(cb)), () => step)
+  const at = step.use()
   const { employees } = useStore()
   return (at === 'clock' || at === 'see') && !employees.length ? 'add' : at
 }

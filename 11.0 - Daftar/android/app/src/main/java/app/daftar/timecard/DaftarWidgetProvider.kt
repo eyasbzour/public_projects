@@ -21,9 +21,8 @@ import java.time.ZoneId
 private data class Shift(val id: String, val empId: String, val name: String, val since: String)
 
 /**
- * Home-screen widget: who is on the clock, from the snapshot the app leaves in its own
- * files (widget-state.json, written by the app in lib/widget.ts on clock changes and by
- * the background worker (CapWorker) on its checks). The widget cannot read or write the
+ * Home-screen widget: who is on the clock, as the last check left it (widget-state.json, from
+ * [CapWorker], which runs whenever the app changes it). The widget cannot read or write the
  * notebook itself: a name opens the person's page, and Out leaves a note for the app ([WidgetOuts]),
  * which the row shows with an Undo until the next check or until the app opens. It is drawn as a page of the
  * ledger in the app's icon, a taller widget has more lines, and names past the last line scroll.
@@ -44,7 +43,7 @@ class DaftarWidgetProvider : AppWidgetProvider() {
             for (id in ids) updateWidget(context, manager, id)
         }
 
-        /** The snapshot the app left, with the widget's wording in the app's language. */
+        /** What the last check left, with the widget's wording in the app's language. */
         fun words(context: Context): JSONObject = try {
             JSONObject(File(context.filesDir, CapWorkerLogic.FILE_WIDGET_STATE).readText())
         } catch (e: Exception) {

@@ -5,7 +5,8 @@ export type EmpSort = 'name' | 'pay' | 'recent'
 /** Pay by the hour (rate, overtime at rate x multiplier) or by the day (a day wage, a fixed amount per extra hour). */
 export type PayBy = 'hour' | 'day'
 
-export type Settings = {
+/** Everything a day's pay is worked out from, but the person's own rate. */
+export type PayRules = {
   dayHours: number
   rate: number
   otMult: number
@@ -14,6 +15,15 @@ export type Settings = {
   extraRate: number // on day pay, the fixed amount for each hour past dayHours
   shortDay: 'part' | 'full' // on day pay, a shorter day pays its share of the day wage, or all of it
   partHour: 'part' | 'full' // on day pay, part of an extra hour pays its share of the extra hour pay, or all of it
+}
+/**
+ * Pay as it was for the days before `before`, kept when it changes so those days are still worked
+ * out from it. Lists of these run oldest first; after the last one, the current pay applies.
+ */
+export type Earlier<T> = T & { before: string }
+
+export type Settings = PayRules & {
+  earlier?: Earlier<PayRules>[]
   currency: string
   lang: Lang
   theme: Theme
@@ -30,11 +40,12 @@ export type Settings = {
 
 /** `updatedAt` (ISO time) is set on every save, so merging two phones can tell which version is newer. */
 /** `rate` is an own hourly rate and `dayRate` an own day wage; each one is used under its pay type. */
-export type Employee = { id: string; name: string; phone?: string; rate?: number; dayRate?: number; updatedAt?: string }
+export type OwnRates = { rate?: number; dayRate?: number }
+export type Employee = OwnRates & { id: string; name: string; phone?: string; earlier?: Earlier<OwnRates>[]; updatedAt?: string }
 
 /**
  * One stretch of work. Either start+end (end missing = still clocked in) or a plain hours figure.
- * `keepOpen` marks an open shift whose auto-close was undone, so it isn't closed again.
+ * `keepOpen` marks a shift put back on the clock past the auto-close limit, so it isn't closed again.
  */
 export type Entry = { id: string; empId: string; date: string; start?: string; end?: string; hours?: number; keepOpen?: true; updatedAt?: string }
 

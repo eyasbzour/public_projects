@@ -14,13 +14,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Pure decision logic for {@link CapWorker}: which open shifts are past the auto-close
- * cap, who is still on the clock, and whether a reminder is due. No Android imports;
- * {@link CapWorker} stays a thin adapter that reads/writes files and posts notifications.
+ * Pure decision logic for {@link CapWorker}: who is still on the clock (not who is past the
+ * auto-close cap), and whether a reminder is due. No Android imports; {@link CapWorker} stays a
+ * thin adapter that reads/writes files and posts notifications.
  */
 public final class CapWorkerLogic {
     public static final String FILE_NATIVE_STATE = "native-state.json";
-    public static final String FILE_PENDING_CLOSURES = "pending-closures.json";
     public static final String FILE_WIDGET_STATE = "widget-state.json";
     public static final String FILE_WIDGET_OUTS = "widget-outs.json";
     public static final int LIVE_WINDOW_MINUTES = 1440;
@@ -36,33 +35,22 @@ public final class CapWorkerLogic {
         public final double capHrs;
         public final String remindAt;
         public final String remindTitle;
-        public final String subNone;
-        public final String subMany;
-        /** The widget's button, and the one that takes it back. */
-        public final String out;
-        public final String undo;
-        /** What the widget says when a tap could not be saved. */
-        public final String failed;
         /** Half-day marks for 12-hour times; both empty on a 24-hour clock. */
         public final String am;
         public final String pm;
+        /** The widget's wording, for {@link DaftarWidgetProvider} alone to read. */
+        public final JSONObject words;
         public final Map<String, String> employeeNames;
         public final List<EntryInput> entries;
 
-        public SnapshotInput(double capHrs, String remindAt, String remindTitle, String subNone,
-                             String subMany, String out, String undo, String failed, String am, String pm,
-                             Map<String, String> employeeNames,
-                             List<EntryInput> entries) {
+        public SnapshotInput(double capHrs, String remindAt, String remindTitle, String am, String pm, JSONObject words,
+                             Map<String, String> employeeNames, List<EntryInput> entries) {
             this.capHrs = capHrs;
             this.remindAt = remindAt;
             this.remindTitle = remindTitle;
-            this.subNone = subNone;
-            this.subMany = subMany;
-            this.out = out;
-            this.undo = undo;
-            this.failed = failed;
             this.am = am;
             this.pm = pm;
+            this.words = words;
             this.employeeNames = employeeNames;
             this.entries = entries;
         }
@@ -75,7 +63,7 @@ public final class CapWorkerLogic {
         public final String start;
         public final String end;
         public final boolean hasHours;
-        /** An auto-close of this shift was undone: the cap leaves it alone. */
+        /** Put back on the clock past the cap, which leaves it alone from then on. */
         public final boolean keepOpen;
 
         public EntryInput(String id, String empId, String date, String start, String end,
@@ -87,16 +75,6 @@ public final class CapWorkerLogic {
             this.end = end;
             this.hasHours = hasHours;
             this.keepOpen = keepOpen;
-        }
-    }
-
-    public static final class Closure {
-        public final String id;
-        public final String end;
-
-        public Closure(String id, String end) {
-            this.id = id;
-            this.end = end;
         }
     }
 
@@ -115,15 +93,13 @@ public final class CapWorkerLogic {
     }
 
     public static final class Computation {
-        public final List<Closure> closures;
         public final List<OnClock> onClock;
         /** Who the reminder is about: on the clock since before its time, not clocked in after it. */
         public final List<String> reminderNames;
         /** Null = don't post a reminder; otherwise the marker string to compare/write. */
         public final String reminderMarker;
 
-        public Computation(List<Closure> closures, List<OnClock> onClock, List<String> reminderNames, String reminderMarker) {
-            this.closures = closures;
+        public Computation(List<OnClock> onClock, List<String> reminderNames, String reminderMarker) {
             this.onClock = onClock;
             this.reminderNames = reminderNames;
             this.reminderMarker = reminderMarker;
@@ -159,17 +135,20 @@ public final class CapWorkerLogic {
             ));
         }
 
+        JSONObject words = snap.optJSONObject("words");
+        if (words == null) { // left by 1.1.24 or before, until the updated app is first opened: the wording is among the rest
+            words = snap;
+            words.remove("entries");
+            words.remove("employees");
+        }
+
         return new SnapshotInput(
             snap.optDouble("autoOutHrs", 0),
             snap.optString("remindAt", ""),
             snap.optString("remindTitle", ""),
-            snap.optString("subNone", ""),
-            snap.optString("subMany", ""),
-            snap.optString("out", ""),
-            snap.optString("undo", ""),
-            snap.optString("failed", ""),
-            snap.optString("am", ""),
-            snap.optString("pm", ""),
+            words.optString("am", ""),
+            words.optString("pm", ""),
+            words,
             names,
             entryList
         );
@@ -184,7 +163,6 @@ public final class CapWorkerLogic {
     }
 
     public static Computation compute(SnapshotInput in, LocalDateTime now) {
-        List<Closure> closures = new ArrayList<>();
         List<OnClock> onClock = new ArrayList<>();
         List<LocalDateTime> startedAt = new ArrayList<>(); // in step with onClock
 
@@ -202,10 +180,8 @@ public final class CapWorkerLogic {
                 }
                 long ageMin = Duration.between(startDt, now).toMinutes();
                 if (ageMin < 0) continue;
-                if (!e.keepOpen && in.capHrs > 0 && in.capHrs < MAX_CAP_HOURS && ageMin > in.capHrs * 60) {
-                    String closureEnd = startDt.plusMinutes(Math.round(in.capHrs * 60)).format(HHMM);
-                    closures.add(new Closure(e.id, closureEnd));
-                } else if (ageMin <= LIVE_WINDOW_MINUTES) {
+                boolean pastCap = !e.keepOpen && in.capHrs > 0 && in.capHrs < MAX_CAP_HOURS && ageMin > in.capHrs * 60;
+                if (!pastCap && ageMin <= LIVE_WINDOW_MINUTES) {
                     String name = in.employeeNames == null ? "?" : in.employeeNames.getOrDefault(e.empId, "?");
                     onClock.add(new OnClock(e.id, e.empId, name, displayTime(startDt.toLocalTime(), in.am, in.pm)));
                     startedAt.add(startDt);
@@ -234,6 +210,6 @@ public final class CapWorkerLogic {
             }
         }
 
-        return new Computation(closures, onClock, reminderNames, reminderMarker);
+        return new Computation(onClock, reminderNames, reminderMarker);
     }
 }

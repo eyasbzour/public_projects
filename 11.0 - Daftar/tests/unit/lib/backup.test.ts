@@ -4,7 +4,7 @@ import { backupJson, readBackup, autoBackupName, parseAutoBackupName } from '../
 
 const state = {
   settings: { dayHours: 8, rate: 20, otMult: 1.5, currency: 'ILS', lang: 'ar', theme: 'system', weekStart: 6 },
-  employees: [{ id: 'a', name: 'رامي', phone: '0599 123 456', rate: 30 }, { id: 'b', name: 'Huda' }],
+  employees: [{ id: 'a', name: 'رامي', phone: '0599 123 456', rate: 30, earlier: [{ before: '2026-12-05', rate: 25 }] }, { id: 'b', name: 'Huda' }],
   entries: [
     { id: '1', empId: 'a', date: '2026-12-01', start: '08:00', end: '16:30' },
     { id: '2', empId: 'b', date: '2026-12-01', hours: 6 },
@@ -38,6 +38,10 @@ test('files that are not backups, from a newer app, or damaged are refused', () 
   assert.equal(err(JSON.stringify({ hello: 1 })), 'notBackup')
   assert.equal(err(wrap(state, 2)), 'newer')
   assert.equal(err(wrap({ ...state, employees: 'x' })), 'damaged')
+  assert.equal(err(wrap({ ...state, employees: [{ id: 'a', name: 'Rami', earlier: [{ rate: 25 }] }] })), 'damaged') // until when?
+  assert.equal(err(wrap({ ...state, settings: null })), 'damaged')
+  assert.equal(err(wrap({ ...state, settings: { ...state.settings, lang: 'he' } })), 'damaged')
+  assert.equal(err(wrap({ ...state, settings: { ...state.settings, earlier: [{ before: '2026-12-05', rate: '10' }] } })), 'damaged')
   assert.equal(err(wrap({ ...state, entries: [{ id: '9', empId: 'a', date: '1 Dec' , hours: 2 }] })), 'damaged')
   assert.equal(err(wrap({ ...state, entries: [{ id: '9', empId: 'a', date: '2026-12-01' }] })), 'damaged') // no time at all
   assert.equal(err(wrap({ ...state, paid: [{ empId: 'a', date: '2026-12-01' }] })), 'damaged')

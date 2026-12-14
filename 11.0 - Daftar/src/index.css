@@ -17,6 +17,12 @@
   --danger: light-dark(oklch(0.52 0.19 25), oklch(0.72 0.16 25));
   --focus: 0 0 0 3px light-dark(oklch(0.52 0.13 152 / 0.35), oklch(0.74 0.15 152 / 0.45));
 
+  /* the cover's green and its writing, the same in dark mode: android values/splash.xml and values/widget.xml */
+  --brand: #00572d;
+  --brand-text: #f3f9f4;
+  --brand-muted: #bfe3cd;
+  --shadow-float: 0 8px 24px oklch(0.2 0.02 150 / 0.25);
+
   --r: 10px;      /* controls, rows */
   --r-s: 6px;     /* badges and small boxes inside a row */
   --r-sheet: 20px;
@@ -517,6 +523,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .sheet-head h2 { font-size: 18px; font-weight: 700; }
 
 /* ---------- today groups ---------- */
+.today-groups, .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: inherit; }
 .today-group { display: grid; gap: 8px; }
 .today-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
 .today-group-head h2 { font-size: 13px; font-weight: 700; color: var(--muted); }
@@ -545,10 +552,11 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .is-picking .clock-timer { transform: translateX(var(--timer-shift)); transition-delay: 60ms; } /* to the end, once the button there has faded */
 .list .emp-row > .emp-main { padding-inline-end: 28px; } /* room to slide without reaching the figures */
 .pick-all { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); min-height: 44px; }
-/* slides up from the tab bar and sits flush on it */
-.pick-bar { order: 2; position: sticky; bottom: 0; z-index: 3; display: none; gap: 8px; justify-content: flex-end; align-items: center; min-height: var(--pick-bar); margin: -24px -16px 0; padding: 12px 16px; transform: translateY(100%); transition: transform 200ms var(--ease), display 200ms allow-discrete; background: var(--surface); border-top: 1px solid var(--line); }
-.pick-bar.is-on { display: flex; transform: none; }
-@starting-style { .pick-bar.is-on { transform: translateY(100%); } }
+/* comes up from the tab bar and sits flush on it: uncovered in place, since sliding it in from below would
+   give the screen something to scroll, and a scrollbar, for that moment */
+.pick-bar { order: 2; position: sticky; bottom: 0; z-index: 3; display: none; gap: 8px; justify-content: flex-end; align-items: center; min-height: var(--pick-bar); margin: -24px -16px 0; padding: 12px 16px; clip-path: inset(100% 0 0); transition: clip-path 200ms var(--ease), display 200ms allow-discrete; background: var(--surface); border-top: 1px solid var(--line); }
+.pick-bar.is-on { display: flex; clip-path: inset(0); }
+@starting-style { .pick-bar.is-on { clip-path: inset(100% 0 0); } }
 .pick-bar .btn { flex: 1 1 0; min-height: 48px; }
 .pick-bar .muted { flex: 1; font-size: 14px; text-align: center; }
 
@@ -572,7 +580,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .opening-word .wordmark { width: min(62vw, 300px); transform-origin: 0 0; }
 /* the web version's cover, the Android splash over again: splash_background, and ic_launcher_foreground's
    word at its size. On Android the splash itself opens (MainActivity). */
-.opening-cover { display: grid; place-items: center; background: #00572d; transform-origin: 100% 50%; backface-visibility: hidden; animation: cover-open 760ms cubic-bezier(0.77, 0, 0.175, 1) 110ms both; }
+.opening-cover { display: grid; place-items: center; background: var(--brand); transform-origin: 100% 50%; backface-visibility: hidden; animation: cover-open 760ms cubic-bezier(0.77, 0, 0.175, 1) 110ms both; }
 .opening-cover .wordmark { width: 124px; color: #f3f9f4; filter: drop-shadow(0 2px 4px oklch(0.22 0.06 155 / 0.45)); }
 .opening.is-leaving { pointer-events: none; }
 .opening.is-leaving .opening-page { opacity: 0; transition: opacity 420ms ease 100ms; }
@@ -642,18 +650,18 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .demo-apps { position: absolute; inset: auto 24px 18px; display: grid; grid-template-columns: repeat(4, 40px); justify-content: space-between; row-gap: 16px; }
 .demo-apps i { height: 40px; border-radius: 12px; background: light-dark(oklch(1 0 0 / 0.5), oklch(1 0 0 / 0.13)); }
 .demo-widget {
-  position: absolute; inset: 20px 24px auto; height: 170px; padding: 12px 16px; color: #f3f9f4;
-  background: linear-gradient(135deg, #1f7a48, #00572d);
+  position: absolute; inset: 20px 24px auto; height: 170px; padding: 12px 16px; color: var(--brand-text);
+  background: linear-gradient(135deg, #1f7a48, var(--brand));
   clip-path: inset(0 0 0 0 round 16px); /* the widget's own colours: android values/widget.xml */
   animation: demo-land 420ms var(--ease) 80ms both, demo-taller 760ms cubic-bezier(0.77, 0, 0.175, 1) 1700ms both;
 }
 @keyframes demo-land { from { opacity: 0; transform: scale(0.94); } }
 @keyframes demo-taller { from { clip-path: inset(0 0 40px 0 round 16px); } }
-.demo-widget strong { display: flex; align-items: center; justify-content: space-between; height: 32px; padding-bottom: 6px; font-size: 13px; font-weight: 400; color: #bfe3cd; }
-.demo-widget .wordmark { width: 32px; color: #f3f9f4; }
+.demo-widget strong { display: flex; align-items: center; justify-content: space-between; height: 32px; padding-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--brand-muted); }
+.demo-widget .wordmark { width: 32px; color: var(--brand-text); }
 .demo-widget > span { position: relative; display: flex; align-items: center; gap: 10px; height: 28px; border-top: 1px solid #f3f9f424; font-size: 14px; animation: demo-rise 320ms var(--ease) var(--d) both; }
 .demo-widget b { margin-inline-end: auto; }
-.demo-widget > span > span { color: #bfe3cd; font-size: 12.5px; }
+.demo-widget > span > span { color: var(--brand-muted); font-size: 12.5px; }
 /* the margin rule between the times and the buttons, as on the widget */
 .demo-widget em { display: grid; place-items: center; width: 60px; height: 100%; margin-inline-end: -16px; border-inline-start: 1.5px solid #f0c27b; font-size: 13px; font-style: normal; font-weight: 700; }
 .demo-hand { position: absolute; top: 186px; left: calc(50% - 14px); color: light-dark(oklch(0.24 0.012 150), #fff); filter: drop-shadow(0 2px 4px oklch(0 0 0 / 0.3)); opacity: 0; animation: demo-pull 1900ms linear 1150ms both; }
@@ -669,8 +677,8 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .demo-widget-out > span { height: 48px; font-size: 15px; }
 .demo-widget-out .demo-swap { --d: 1750ms; justify-items: end; }
 .demo-widget-out em.demo-swap { justify-items: center; }
-.demo-widget-out .is-out b { color: #bfe3cd; animation: demo-muted 200ms ease 1750ms both; }
-@keyframes demo-muted { from { color: #f3f9f4; } }
+.demo-widget-out .is-out b { color: var(--brand-muted); animation: demo-muted 200ms ease 1750ms both; }
+@keyframes demo-muted { from { color: var(--brand-text); } }
 .demo-widget-out .is-out::after { content: ""; position: absolute; inset-block: 0; inset-inline-end: -16px; width: 60px; background: #fff; opacity: 0; animation: demo-flash 420ms ease 1620ms both; }
 @keyframes demo-flash { 30% { opacity: 0.22; } }
 .demo-tap { top: 140px; left: auto; inset-inline-end: 28px; animation: demo-tap 1700ms linear 850ms both; }
@@ -709,7 +717,7 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 .demo-note { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 18px; background: oklch(0.98 0.004 150 / 0.94); color: oklch(0.21 0.012 150); animation: demo-drop 520ms var(--ease) 1150ms both, demo-buzz 260ms linear 1480ms; }
 .demo-note > :last-child { display: grid; font-size: 14px; }
 .demo-note strong { font-size: 15px; }
-.demo-note-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #00572d; color: #f3f9f4; flex: none; }
+.demo-note-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--brand); color: var(--brand-text); flex: none; }
 @keyframes demo-drop { from { opacity: 0; transform: translateY(-120px); } }
 @keyframes demo-buzz { 20%, 60% { translate: -2px; } 40%, 80% { translate: 2px; } }
 
@@ -735,17 +743,17 @@ input[type="time"], input[type="date"] { font-variant-numeric: tabular-nums; }
 
 /* report: the sheet of paper slides in, then the name and the phone are written on it */
 .demo-desk { display: grid; justify-items: center; padding-top: 26px; }
-.demo-paper { width: min(82%, 320px); height: 280px; padding: 20px; background: oklch(0.995 0.002 150); color: oklch(0.21 0.012 150); box-shadow: 0 10px 30px oklch(0.2 0.02 150 / 0.22); transform: rotate(-1.2deg); animation: demo-paper 560ms var(--ease) 100ms both; }
+.demo-paper { width: min(82%, 320px); height: 280px; padding: 20px; color-scheme: light; background: var(--surface); color: var(--text); box-shadow: 0 10px 30px oklch(0.2 0.02 150 / 0.22); transform: rotate(-1.2deg); animation: demo-paper 560ms var(--ease) 100ms both; }
 @keyframes demo-paper { from { opacity: 0; transform: translateY(60px) rotate(1.5deg); } }
 .demo-write { display: block; width: fit-content; animation: demo-write 680ms cubic-bezier(0.45, 0, 0.25, 1) var(--d) both; }
 [dir="rtl"] strong.demo-write { animation-name: demo-write-rtl; }
 @keyframes demo-write { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px -4px -4px 0); } }
 @keyframes demo-write-rtl { from { clip-path: inset(-4px 0 -4px 100%); } to { clip-path: inset(-4px 0 -4px -4px); } }
 strong.demo-write { font-size: 21px; letter-spacing: -0.01em; }
-span.demo-write { font-size: 13px; color: oklch(0.48 0.012 150); }
+span.demo-write { font-size: 13px; color: var(--muted); }
 .demo-paper table { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 13px; }
-.demo-paper th, .demo-paper td { padding: 8px 0; text-align: start; border-bottom: 1px solid oklch(0.9 0.007 150); }
-.demo-paper th { color: oklch(0.48 0.012 150); font-size: 12px; }
+.demo-paper th, .demo-paper td { padding: 8px 0; text-align: start; border-bottom: 1px solid var(--line); }
+.demo-paper th { color: var(--muted); font-size: 12px; }
 .demo-paper :is(th, td):last-child { text-align: end; }
 
 /* ---------- toast ---------- */
@@ -759,8 +767,8 @@ span.demo-write { font-size: 13px; color: oklch(0.48 0.012 150); }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 12px;
   min-height: 48px; padding: 0 8px 0 16px; border-radius: var(--r);
-  background: var(--ink); color: var(--ink-text); font-size: 15px;
-  box-shadow: 0 8px 24px oklch(0.2 0.02 150 / 0.25);
+  background: var(--ink); color: var(--ink-text); font-size: 15px; white-space: pre-line;
+  box-shadow: var(--shadow-float);
   animation: toast-in 220ms var(--ease);
 }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
@@ -854,13 +862,13 @@ span.demo-write { font-size: 13px; color: oklch(0.48 0.012 150); }
 .about a { font-weight: 600; text-decoration: none; }
 
 @media (min-width: 640px) {
-  .screen { max-width: 640px; width: 100%; margin: 0 auto; }
+  .screen { padding-inline: max(16px, calc(50% - 304px)); scrollbar-gutter: stable both-edges; } /* a list that grows past the fold does not shift sideways */
   .sheet { max-width: 560px; margin: auto auto 0; }
 }
 
 /* ---------- a phone held sideways: little height, so everything packs tighter ---------- */
 @media (orientation: landscape) and (max-height: 560px) {
-  .screen { --screen-pad: 6px; padding: 0 20px; gap: 10px; }
+  .screen { --screen-pad: 6px; padding: 0 max(20px, calc(50% - 300px)); gap: 10px; }
   .pick-bar { margin-inline: -20px; padding-inline: 20px; }
   .top { min-height: 40px; }
   .top h1 { font-size: 20px; }

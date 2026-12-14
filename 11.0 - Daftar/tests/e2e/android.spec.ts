@@ -86,18 +86,17 @@ test('an empty notebook is not backed up, so it cannot push good backups out', a
   await fakeAndroid(page)
   await seedState(page, makeState())
   await page.goto('/')
-  // the snapshots are written in the same opening moments, so by then a backup would be there too
-  await expect.poll(async () => Object.keys(await privateFiles(page)).sort()).toEqual(['native-state.json', 'notebook.json', 'widget-state.json'])
+  // the background check is handed its snapshot in the same opening moments, so by then a backup would be there too
+  await expect.poll(async () => Object.keys(await privateFiles(page)).sort()).toEqual(['native-state.json', 'notebook.json'])
   await page.reload()
   await gotoTab(page, 'Settings')
   expect(backups(await privateFiles(page))).toEqual([])
 })
 
-test('the background check is handed open shifts only, and the widget times in the chosen clock', async ({ page }) => {
+test('the background check is handed the open shifts only', async ({ page }) => {
   const started = minutesAgo(30)
   await fakeAndroid(page)
   await seedState(page, makeState({
-    settings: { clock: 12 },
     employees: [employee({ id: 'e1', name: 'Rami' })],
     entries: [
       entry({ id: 'old', empId: 'e1', date: daysAgoIso(3), start: '08:00', end: '16:00' }),
@@ -106,27 +105,25 @@ test('the background check is handed open shifts only, and the widget times in t
     ],
   }))
   await page.goto('/')
-  await expect.poll(async () => Object.keys(await privateFiles(page))).toEqual(expect.arrayContaining(['native-state.json', 'widget-state.json']))
-  const files = await privateFiles(page)
-  const native = JSON.parse(files['native-state.json']) as { am: string; pm: string; entries: { id: string }[] }
-  expect(native.entries.map((e) => e.id)).toEqual(['live'])
-  expect([native.am, native.pm]).toEqual(['AM', 'PM'])
-  const widget = JSON.parse(files['widget-state.json']) as { onClock: { since: string }[] }
-  expect(widget.onClock[0].since).toMatch(/^\d{1,2}:\d{2}\u00A0[AP]M$/)
+  const handed = async () => (JSON.parse((await privateFiles(page))['native-state.json'] ?? '{"entries":[]}') as { entries: { id: string }[] }).entries.map((e) => e.id)
+  await expect.poll(handed).toEqual(['live'])
+  await page.getByRole('button', { name: 'Clock out' }).click()
+  await expect.poll(handed).toEqual([])
 })
 
-test('a shift the background check closed is applied once, said, and its file cleared', async ({ page }) => {
-  const started = minutesAgo(5 * 60)
-  await fakeAndroid(page, { 'pending-closures.json': JSON.stringify({ closures: [{ id: 'x1', end: '00:00' }] }) })
+test('a clock-out from the widget and an auto-close found together are both said, and one Undo takes both back', async ({ page }) => {
+  const [started, tapped] = [minutesAgo(5 * 60), minutesAgo(60)]
+  await fakeAndroid(page, { 'widget-outs.json': JSON.stringify({ x1: new Date(`${tapped.date}T${tapped.hm}:00`).getTime() }) })
   await seedState(page, makeState({
     settings: { autoOutHrs: 3 },
-    employees: [employee({ id: 'e1', name: 'Rami' })],
-    entries: [entry({ id: 'x1', empId: 'e1', date: started.date, start: started.hm })],
+    employees: [employee({ id: 'e1', name: 'Rami' }), employee({ id: 'e2', name: 'Huda' })],
+    entries: [entry({ id: 'x1', empId: 'e1', date: started.date, start: started.hm }), entry({ id: 'x2', empId: 'e2', date: started.date, start: started.hm })],
   }))
   await page.goto('/')
-  await expect(toast(page)).toContainText("Rami's shift from")
-  expect((await storedState(page)).entries[0].end).toBeTruthy()
-  expect(await privateFiles(page)).not.toHaveProperty('pending-closures.json')
+  await expect(toast(page)).toContainText('Rami clocked out · 4h')
+  await expect(toast(page)).toContainText("Huda's shift from")
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(async () => (await storedState(page)).entries.filter((e) => e.end).length).toBe(0)
 })
 
 test('a clock-out on the widget is written down at the moment it was tapped, and can be undone', async ({ page }) => {

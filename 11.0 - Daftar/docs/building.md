@@ -40,7 +40,7 @@ To publish a new version:
 3. Commit your changes.
 4. Run `npm run release`. It builds the signed APK, pushes, and creates the GitHub release `v1.1.0` with the APK attached.
 
-Or let GitHub build it: after steps 1 to 3, push the commit and a matching tag (`git tag v1.1.0`, then `git push origin main v1.1.0`). The Release workflow in `.github/workflows/release.yml` builds and signs the APK with the key stored in the repository's secrets and publishes the release. Pushing a moved tag (`git push --force origin v1.1.0`) replaces that version's release with a new build.
+Or let GitHub build it: after steps 1 to 3, push the commit and a matching tag (`git tag v1.1.0`, then `git push origin main v1.1.0`). The Release workflow in `.github/workflows/release.yml` builds and signs the APK with the key stored in the repository's secrets and publishes the release. Pushing a moved tag (`git push --force origin v1.1.0`) puts a new build in that version's release.
 
 ### Signing key
 

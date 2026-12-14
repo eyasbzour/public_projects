@@ -1,0 +1,87 @@
+/*
+ * The app on a wide window: the menu at the side, and screens that use the width. `data-desk` is put
+ * on <html> by components/hooks.ts, which holds the width it starts at. Everything else is index.css.
+ */
+[data-desk] .app {
+  grid-template: "menu top" auto "menu main" minmax(0, 1fr) "menu toast" auto / 224px minmax(0, 1fr);
+}
+[data-desk] .app-top { grid-area: top; }
+[data-desk] .screen { grid-area: main; --screen-pad: 28px; padding-inline: max(32px, calc(50% - 520px)); scrollbar-width: thin; }
+[data-desk] .toast-slot { grid-area: toast; }
+
+/* ---------- menu ---------- */
+[data-desk] .tabs {
+  grid-area: menu; grid-template-columns: none; align-content: start; gap: 4px;
+  padding: 28px 12px calc(var(--safe-bottom) + 12px);
+  border-top: 0; border-inline-end: 1px solid var(--line);
+}
+[data-desk] .tabs .wordmark { width: 84px; margin: 0 12px 24px; }
+[data-desk] .tab {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  min-height: 44px; padding: 0 12px; border-radius: var(--r); font-size: 15px; text-align: start;
+}
+[data-desk] .tab[aria-current="page"] { background: var(--accent-soft); }
+
+/* ---------- two panes, each scrolling by itself ---------- */
+[data-desk] .screen:has(> .panes) { padding: 0; gap: 0; overflow: hidden; }
+[data-desk] .screen:has(> .panes)::after { display: none; }
+[data-desk] .screen:has(> .panes) > :not(.panes) { margin: 16px 24px; }
+[data-desk] .screen > .panes { flex: 1; min-height: 0; margin-top: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+[data-desk] .panes > .screen { grid-area: auto; scrollbar-gutter: stable; min-width: 0; padding-inline: 24px; }
+[data-desk] .panes > .screen + .screen { border-inline-start: 1px solid var(--line); }
+[data-desk] .panes .pick-bar { margin-inline: -24px; padding-inline: 24px; }
+[data-desk] .panes-people { grid-template-columns: minmax(380px, 2fr) minmax(0, 3fr); }
+[data-desk] .panes-month { grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 400px); }
+
+/* ---------- today ---------- */
+[data-desk] .app > .screen > .pick-bar .btn { flex: none; min-width: 160px; }
+[data-desk] .app > .screen > .pick-bar .muted { text-align: end; }
+[data-desk] .today-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+[data-desk] .group-none { padding: 24px 16px; border: 1px dashed var(--line); border-radius: var(--r); text-align: center; color: var(--muted); font-size: 14px; }
+
+/* ---------- employees ---------- */
+[data-desk] .emp-row[aria-current] { background: var(--accent-soft); }
+@media (min-width: 1260px) { /* room for the four figures in one line */
+  [data-desk] .panes-people .ledger-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  [data-desk] .panes-people .ledger-4 > div:nth-child(n + 3) { border-top: 0; }
+  [data-desk] .panes-people .ledger-4 > div:nth-child(3) { border-inline-start: 1px solid var(--line); }
+}
+
+/* ---------- calendar: the whole month fits the window ---------- */
+[data-desk] .panes-month .cal { flex: 1 0 auto; max-height: 760px; grid-template-rows: auto; grid-auto-rows: minmax(64px, 1fr); gap: 6px; }
+[data-desk] .panes-month .cal-day { aspect-ratio: auto; padding: 8px 0 10px; }
+[data-desk] .panes-month .cal-hours { font-size: 13px; }
+[data-desk] .cal-day[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+[data-desk] .day-panel { display: grid; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+[data-desk] .day-panel > h2 { font-size: 17px; font-weight: 700; }
+
+/* ---------- settings ---------- */
+[data-desk] .settings { display: block; columns: 2; column-gap: 24px; }
+[data-desk] .settings > .group { break-inside: avoid; margin-bottom: 24px; }
+
+/* ---------- a sheet is a window in the middle ---------- */
+[data-desk] .sheet { max-width: 480px; margin: auto; border-radius: var(--r-sheet); opacity: var(--fade, 1); }
+[data-desk] .sheet-handle { display: none; }
+[data-desk] .sheet-body { padding-inline: 24px; }
+
+/* ---------- a message floats over the screen ---------- */
+[data-desk] .toast-slot .toast-host { overflow: visible; justify-items: center; padding-bottom: 20px; }
+[data-desk] .toast-slot .toast {
+  min-width: 320px; max-width: 560px; min-height: 48px; padding-inline: 16px 8px; border-radius: var(--r);
+  box-shadow: var(--shadow-float); animation-name: toast-in;
+}
+
+/* ---------- with a mouse, on any width ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .tab:not([aria-current]):hover { color: var(--text); }
+  [data-desk] .tab:not([aria-current]):hover { background: var(--surface-2); }
+  .emp-row:not([aria-current]):hover, .day-row:hover, .day-paid:not(:disabled):hover, .picker-list button:hover,
+  .format-row:not(:disabled):hover, .icon-btn:not(.icon-btn-accent):hover, .cal-title:hover, .restore-option:hover { background: var(--surface-2); }
+  .entry-row:hover, .search-clear:hover { background: var(--line); }
+  .picker:not(.picker-sort):hover, input:not(:focus, [type="checkbox"], [type="search"]):hover { border-color: var(--muted); }
+  .cal-day:not(.is-today):hover, .month:not(.is-today, [aria-pressed="true"]):hover { border-color: var(--accent); }
+  .btn-primary:hover, .icon-btn-accent:hover { background: color-mix(in oklch, var(--accent) 90%, var(--text)); }
+  .btn-secondary:hover { background: var(--line); }
+  .btn-ink:hover { background: color-mix(in oklch, var(--ink) 88%, var(--surface)); }
+  .segmented button:not([aria-checked="true"]):hover { color: var(--text); }
+}

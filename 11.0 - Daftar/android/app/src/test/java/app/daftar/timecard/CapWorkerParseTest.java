@@ -6,11 +6,20 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
+
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.time.LocalDateTime;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
@@ -22,13 +31,6 @@ public class CapWorkerParseTest {
             + "\"autoOutHrs\": 8.5,"
             + "\"remindAt\": \"19:00\","
             + "\"remindTitle\": \"Still clocked in\","
-            + "\"subNone\": \"none:{n}\","
-            + "\"subMany\": \"many:{n}\","
-            + "\"out\": \"Out\","
-            + "\"undo\": \"Undo\","
-            + "\"failed\": \"Not saved\","
-            + "\"am\": \"AM\","
-            + "\"pm\": \"PM\","
             + "\"employees\": ["
             + "  {\"id\": \"emp1\", \"name\": \"Alice\", \"rate\": 25},"
             + "  null,"
@@ -46,13 +48,6 @@ public class CapWorkerParseTest {
         assertEquals(8.5, input.capHrs, 0.0001);
         assertEquals("19:00", input.remindAt);
         assertEquals("Still clocked in", input.remindTitle);
-        assertEquals("none:{n}", input.subNone);
-        assertEquals("many:{n}", input.subMany);
-        assertEquals("Out", input.out);
-        assertEquals("Undo", input.undo);
-        assertEquals("Not saved", input.failed);
-        assertEquals("AM", input.am);
-        assertEquals("PM", input.pm);
 
         assertEquals(2, input.employeeNames.size());
         assertEquals("Alice", input.employeeNames.get("emp1"));
@@ -76,6 +71,44 @@ public class CapWorkerParseTest {
         assertEquals("17:00", second.end);
         assertTrue(second.hasHours);
         assertFalse(second.keepOpen);
+    }
+
+    /** The file lib/background.ts is tested to produce (tests/unit/lib/background.test.ts). */
+    @Test
+    public void readsWhatTheAppHandsOver() throws Exception {
+        String handedOver = new String(Files.readAllBytes(Paths.get("../../tests/fixtures/native-state.json")), StandardCharsets.UTF_8);
+        CapWorkerLogic.SnapshotInput input = CapWorkerLogic.parse(new JSONObject(handedOver));
+
+        assertEquals("Still on the clock", input.remindTitle);
+        assertEquals("{n} on the clock", input.words.getString("subMany"));
+        assertTrue(input.entries.get(1).keepOpen);
+        // Huda has been on for 13 hours, past the cap, but was kept open
+        CapWorkerLogic.Computation result = CapWorkerLogic.compute(input, LocalDateTime.of(2026, 12, 10, 9, 30));
+        assertEquals(2, result.onClock.size());
+        assertEquals("Rami", result.onClock.get(0).name);
+        assertEquals("8:00\u00A0AM", result.onClock.get(0).since);
+    }
+
+    @Test
+    public void wordingFromBeforeItCameInOnePieceStillReachesTheWidget() throws Exception {
+        String json = "{\"subNone\": \"none\", \"out\": \"Out\", \"am\": \"AM\", \"pm\": \"PM\", \"employees\": [{\"id\": \"a\", \"name\": \"Rami\"}], \"entries\": []}";
+        CapWorkerLogic.SnapshotInput input = CapWorkerLogic.parse(new JSONObject(json));
+
+        assertEquals("none", input.words.getString("subNone"));
+        assertEquals("Out", input.words.getString("out"));
+        assertEquals("PM", input.pm);
+        assertFalse(input.words.has("employees"));
+        assertEquals("Rami", input.employeeNames.get("a"));
+    }
+
+    @Test
+    public void aDamagedClockOutFileIsNotWrittenOver() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        File file = new File(context.getFilesDir(), CapWorkerLogic.FILE_WIDGET_OUTS);
+        Files.write(file.toPath(), "{\"x1\": 17".getBytes(StandardCharsets.UTF_8));
+
+        assertFalse(WidgetOuts.INSTANCE.set(context, "x2", 1L));
+        assertEquals("{\"x1\": 17", new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
     }
 
     @Test
@@ -104,8 +137,6 @@ public class CapWorkerParseTest {
         CapWorkerLogic.SnapshotInput input = CapWorkerLogic.parse(new JSONObject(json));
 
         assertNotNull(input);
-        assertEquals("", input.subNone);
-        assertEquals("", input.subMany);
         assertEquals("", input.remindAt);
         assertEquals("", input.remindTitle);
         assertEquals(0.0, input.capHrs, 0.0001);

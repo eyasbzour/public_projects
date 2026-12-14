@@ -1,15 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CaretRightIcon } from '@phosphor-icons/react'
-import { CURRENCIES, useFmt, type Key } from '../lib/i18n'
-import { guidePerson, setGuide, useGuide } from '../lib/guide'
+import { CURRENCIES, useFmt } from '../lib/i18n'
+import { guidePerson, setGuide, useGuide, type Tab } from '../lib/guide'
 import { sortByName } from '../lib/names'
 import { openEntry, saveSettings, useStore } from '../lib/store'
 import type { Lang, PayBy } from '../lib/types'
-import { RestoreSheet } from '../screens/Restore'
-import { NumberInput } from '../screens/Settings'
 import { Picker } from './pickers/Picker'
+import { RestoreSheet } from './Restore'
 import { Sheet } from './Sheet'
-import { Field, Segmented } from './ui'
+import { Field, NumberInput, Segmented } from './ui'
 
 const STEPS = ['setup', 'add', 'clock', 'see', 'calendar'] as const
 
@@ -47,7 +46,7 @@ export function PencilRing({ pad = 5 }: { pad?: number }) {
  * The note over the screen that says what to do next. It never covers or blocks anything: the app
  * stays fully usable, and doing the thing it asks for moves it on.
  */
-export function GuideNote({ tab, person, go }: { tab: string; person: boolean; go: Key | null }) {
+export function GuideNote({ tab, person, go }: { tab: Tab; person: boolean; go: Tab | null }) {
   const { employees, entries } = useStore()
   const f = useFmt()
   const { t } = f
@@ -64,7 +63,7 @@ export function GuideNote({ tab, person, go }: { tab: string; person: boolean; g
   const people = sortByName(employees, f.locale)
   const name = (step === 'clock' ? people.find((e) => !openEntry(entries, e.id)) ?? people[0] : guidePerson(people, entries))?.name ?? ''
   const text = step === 'add'
-    ? go ? t('guide.addTab', { tab: t(go) }) : tab === 'employees' && people.length ? t('guide.addMore') : t('guide.addFirst')
+    ? go ? t('guide.addTab', { tab: t(`nav.${go}`) }) : tab === 'employees' && people.length ? t('guide.addMore') : t('guide.addFirst')
     : step === 'clock'
       ? go ? t('guide.clockTab') : t('guide.clock', { name })
       : step === 'calendar' ? t(go ? 'guide.calendarTab' : 'guide.calendar')

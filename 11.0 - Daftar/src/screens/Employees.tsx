@@ -1,15 +1,17 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeftIcon, CheckCircleIcon, CircleDashedIcon, CircleIcon, ExportIcon, FileCsvIcon, FilePdfIcon, FileXlsIcon, PencilSimpleIcon, PlusIcon, ShareNetworkIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useFmt } from '../lib/i18n'
-import { defaultRate, ownRate, perKey, rateOf, summarize, type DayRow } from '../lib/pay'
+import { defaultRate, isOpen, ownRate, perKey, rateOf, summarize, teamTotal, type DayRow } from '../lib/pay'
 import type { Period } from '../lib/export'
-import { deleteEmployee, getState, saveSettings, restoreEmployee, markPaid, numText, parseNum, saveEmployee, useStore } from '../lib/store'
+import { deleteEmployees, getState, saveSettings, markPaid, numText, parseNum, saveEmployee, useStore } from '../lib/store'
 import { type EmpSort, type Employee } from '../lib/types'
 import { matchesSearch, sortByName } from '../lib/names'
 import { ConfirmSheet, Sheet } from '../components/Sheet'
-import { Empty, Field, PickBox, SearchField, Segmented, SelectToggle } from '../components/ui'
-import { PeriodPicker, periodWords, usePeriod } from '../components/PeriodPicker'
-import { useBack, useNow } from '../components/hooks'
+import { Empty, Field, SearchField } from '../components/ui'
+import { PickAll, PickBox, SelectToggle, usePicking } from '../components/picking'
+import { PaySheet } from '../components/PaySheet'
+import { PeriodPicker, periodWords, usePeriod } from '../components/pickers/PeriodPicker'
+import { useDesk, useNow } from '../components/hooks'
 import { PencilRing } from '../components/Guide'
 import { guidePerson, useGuide } from '../lib/guide'
 import { Picker } from '../components/pickers/Picker'
@@ -18,12 +20,24 @@ import { showToast } from '../components/toast'
 
 export function Employees({ openId, setOpenId }: { openId: string | null; setOpenId: (id: string | null) => void }) {
   const { employees } = useStore()
+  const { locale } = useFmt()
+  const desk = useDesk()
   const open = employees.find((e) => e.id === openId)
+  if (desk && employees.length > 0) {
+    const beside = open ?? sortByName(employees, locale)[0]
+    return (
+      <div className="panes panes-people">
+        <div className="screen"><EmployeeList onOpen={setOpenId} openId={beside.id} /></div>
+        <div className="screen" key={beside.id}><EmployeeDetail emp={beside} /></div>
+      </div>
+    )
+  }
   return open ? <EmployeeDetail emp={open} onBack={() => setOpenId(null)} /> : <EmployeeList onOpen={setOpenId} />
 }
 
-function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
-  const { employees, entries, settings, paid } = useStore()
+/** `openId` is the person open beside the list, on a wide window. */
+function EmployeeList({ onOpen, openId }: { onOpen: (id: string) => void; openId?: string }) {
+  const { employees, entries, settings } = useStore()
   useNow(60_000) // shifts on the clock keep counting
   const f = useFmt()
   const { t } = f
@@ -33,12 +47,8 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
   const guide = useGuide()
   const guided = guide === 'see' ? guidePerson(sortByName(employees, f.locale), entries) : undefined
   const [newId, setNewId] = useState<string | null>(null)
-  // ticking people to pay, unpay, edit or delete several at once; null while not choosing
-  const [picked, setPicked] = useState<Set<string> | null>(null)
+  const picking = usePicking() // to pay, unpay, edit or delete several at once
   const [ask, setAsk] = useState<'pay' | 'unpay' | 'delete' | null>(null)
-  const [asking, setAsking] = useState(false)
-  // Pay settles everything owed unless asked for one period only
-  const [scope, setScope] = useState<'owed' | 'period'>('owed')
   const [editQueue, setEditQueue] = useState<string[]>([]) // edited one after another, Save or Cancel moving on
   const [editTotal, setEditTotal] = useState(0)
 
@@ -50,7 +60,7 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
   // when each person last worked: "date start", a running shift counting as now
   const last = new Map<string, string>()
   for (const e of entries) {
-    const at = `${e.date} ${e.start && !e.end && e.hours == null ? '~' : e.start ?? ''}`
+    const at = `${e.date} ${isOpen(e) ? '~' : e.start ?? ''}`
     if (at > (last.get(e.empId) ?? '')) last.set(e.empId, at)
   }
   const sort = settings.empSort
@@ -60,53 +70,7 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
     : byName
   const shown = ordered.filter((e) => matchesSearch(e, q))
 
-  // The ticked people's days: what Pay would settle (unpaid, or paid before the hours changed; not
-  // a shift still on the clock) and what Unpay would clear. Pay looks at every date unless asked
-  // for one period; Unpay only ever clears a period's marks.
-  const chosen = employees.filter((e) => picked?.has(e.id))
-  const daysIn = (a: string, b: string) => chosen.flatMap((e) => summarize(e, entries, settings, a, b, paid).days.map((d) => ({ e, d })))
-  const owes = (d: DayRow) => !d.open && (!d.paid || d.changed)
-  const owed = (d: DayRow) => d.pay - (d.changed ? d.paidAmount : 0)
-  const periodDays = asking ? daysIn(from, to) : []
-  const allOwed = asking && ask === 'pay' ? daysIn('0000-01-01', '9999-12-31').filter(({ d }) => owes(d)) : []
-  const periodOwed = periodDays.filter(({ d }) => owes(d))
-  const toPay = scope === 'owed' ? allOwed : periodOwed
-  const toUnpay = periodDays.filter(({ d }) => d.paid)
-  // owed on days the period leaves out, said under the question so they are not missed
-  const outside = scope === 'period' ? allOwed.length - periodOwed.length : 0
-  const outsideAmount = allOwed.reduce((n, { d }) => n + owed(d), 0) - periodOwed.reduce((n, { d }) => n + owed(d), 0)
-  const askFor = (kind: 'pay' | 'unpay' | 'delete') => {
-    setAsk(kind)
-    if (kind === 'pay') setScope('owed')
-    setAsking(true)
-  }
-  const confirmed = () => {
-    // each day's mark as it was, for Undo: none, or the amount paid before the hours changed
-    const settle = (days: typeof toPay, mark: (d: DayRow) => number | null, done: string) => {
-      const before = days.map(({ e, d }) => [e.id, d.date, d.paid ? d.paidAmount : null] as const)
-      days.forEach(({ e, d }) => markPaid(e.id, d.date, mark(d)))
-      showToast(done, () => before.forEach(([id, date, amount]) => markPaid(id, date, amount)))
-    }
-    if (ask === 'pay') settle(toPay, (d) => d.pay, t('bulk.paidDone', { days: daysN(toPay.length) }))
-    if (ask === 'unpay') settle(toUnpay, () => null, t('bulk.unpaidDone', { days: daysN(toUnpay.length) }))
-    if (ask === 'delete') {
-      const removed = chosen.map((e) => deleteEmployee(e.id)).filter((r) => r != null)
-      showToast(t('bulk.deleted', { n: removed.length }), () => removed.forEach(restoreEmployee))
-    }
-    setPicked(null)
-  }
-  const pick = (ids: string[], on: boolean) => setPicked((p) => { const next = new Set(p); for (const id of ids) if (on) next.add(id); else next.delete(id); return next })
-  useBack(picked != null, () => setPicked(null))
-  const picking = picked ? ' is-picking' : ''
-  const peopleN = (n: number) => (n === 1 ? t('emp.count1') : t('emp.count', { n }))
-  // counts inside a sentence: Arabic words one, two, 3 to 10 and 11 up differently
-  const daysN = (n: number) => t(n === 1 ? 'n.day1' : n === 2 ? 'n.day2' : n <= 10 ? 'n.daysFew' : 'n.daysMany', { n })
-  const whoN = (n: number) => t(n === 1 ? 'n.who1' : n === 2 ? 'n.who2' : n <= 10 ? 'n.whoFew' : 'n.whoMany', { n })
-  // Pay and Unpay ask with what they cover on top, the question following it as it changes
-  const settles = ask === 'pay' ? toPay : toUnpay
-  const question = !settles.length ? t(ask === 'unpay' ? 'bulk.nothingPaid' : scope === 'owed' ? 'bulk.nothingOwed' : 'bulk.nothingToPay')
-    : ask === 'pay' ? t('bulk.payQ', { days: daysN(toPay.length), people: whoN(new Set(toPay.map((x) => x.e.id)).size), amount: f.money(toPay.reduce((n, { d }) => n + owed(d), 0)) })
-    : t('bulk.unpayQ', { days: daysN(toUnpay.length), people: whoN(new Set(toUnpay.map((x) => x.e.id)).size) })
+  const chosen = employees.filter((e) => picking.has(e.id))
 
   // A new person lands somewhere in the alphabetical list, so keep the list in place and point
   // at the row instead. A search filter would hide it, so clear the search.
@@ -144,40 +108,34 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
           <div className="sticky-search"><SearchField value={q} onChange={setQ} placeholder={t('emp.search')} /></div>
           {/* with a few people, a quiet line over the list: how many, and a sort that stays as chosen */}
           {employees.length >= 2 && shown.length > 0 && (
-            <div className={`list-head${picking}`}>
+            <div className={`list-head${picking.cls}`}>
               <div className="list-head-swap">
                 <div className="when-picking">
-                  {/* All ticks the people the search shows, or clears them once all are ticked */}
-                  {shown.length > 1 && (
-                    <label className="pick-all">
-                      <input type="checkbox" checked={shown.every((e) => picked?.has(e.id))} onChange={(x) => pick(shown.map((e) => e.id), x.target.checked)} />
-                      {t('pick.all')}
-                    </label>
-                  )}
-                  <span>{t('bulk.picked', { n: picked?.size ?? 0 })}</span>
+                  <PickAll picking={picking} ids={shown.map((e) => e.id)} />
+                  <span>{t('bulk.picked', { n: picking.count })}</span>
                 </div>
                 {employees.length >= 3 && (
                   <div className="when-not">
-                    <span>{peopleN(shown.length)}</span>
+                    <span>{shown.length === 1 ? t('emp.count1') : t('emp.count', { n: shown.length })}</span>
                     <span className="spacer" />
                     <Picker className="picker-sort" value={sort} onChange={(v) => saveSettings({ empSort: v as EmpSort })} title={t('emp.sort')}
                       options={[{ value: 'name', label: t('emp.sortName') }, { value: 'pay', label: t('emp.sortPay') }, { value: 'recent', label: t('emp.sortRecent') }]} />
                   </div>
                 )}
               </div>
-              <SelectToggle picking={picked != null} onClick={() => setPicked(picked ? null : new Set())} />
+              <SelectToggle picking={picking} />
             </div>
           )}
           {/* most pay in which period: chosen right here, where the order depends on it */}
           {sort === 'pay' && employees.length >= 3 && shown.length > 0 && <PeriodPicker state={period} />}
           {shown.length === 0 && <p className="muted pad">{t('emp.noMatch', { q })}</p>}
-          {shown.length > 0 && <ul className={`list${picking}`}>
+          {shown.length > 0 && <ul className={`list${picking.cls}`}>
             {shown.map((e, i) => {
               const r = sums.get(e.id)!
               return (
                 <li key={e.id} id={`emp-${e.id}`} className={e.id === newId ? 'is-new' : undefined}>
-                  <PickBox label={`${e.name}, ${f.money(r.pay)}, ${f.hm(r.minutes)} ${when}`} checked={picked?.has(e.id) ?? false} onChange={(on) => pick([e.id], on)} />
-                  <button className="emp-row" inert={picked != null} onClick={() => onOpen(e.id)}>
+                  <PickBox picking={picking} id={e.id} label={`${e.name}, ${f.money(r.pay)}, ${f.hm(r.minutes)} ${when}`} />
+                  <button className="emp-row" aria-current={e.id === openId || undefined} inert={picking.on} onClick={() => onOpen(e.id)}>
                     <span className="emp-main">
                       <span className="emp-name" dir="auto">{e.name}</span>
                       <span className="emp-sub">
@@ -199,41 +157,29 @@ function EmployeeList({ onOpen }: { onOpen: (id: string) => void }) {
         </>
       )}
 
-      <div className={`pick-bar${picked ? ' is-on' : ''}`}>
-        {picked && (picked.size === 0 ? <span className="muted">{t('bulk.hint')}</span> : (
+      <div className={`pick-bar${picking.on ? ' is-on' : ''}`}>
+        {picking.on && (picking.count === 0 ? <span className="muted">{t('bulk.hint')}</span> : (
             <>
-              <button className="btn btn-primary" onClick={() => askFor('pay')}>{t('bulk.pay')}</button>
-              <button className="btn btn-secondary" onClick={() => askFor('unpay')}>{t('bulk.unpay')}</button>
-              <button className="btn btn-secondary" onClick={() => { const ids = chosen.map((e) => e.id); setEditTotal(ids.length); setEditQueue(ids); setPicked(null) }}>{t('common.edit')}</button>
-              <button className="btn btn-danger" onClick={() => askFor('delete')}>{t('common.delete')}</button>
+              <button className="btn btn-primary" onClick={() => setAsk('pay')}>{t('bulk.pay')}</button>
+              <button className="btn btn-secondary" onClick={() => setAsk('unpay')}>{t('bulk.unpay')}</button>
+              <button className="btn btn-secondary" onClick={() => { const ids = chosen.map((e) => e.id); setEditTotal(ids.length); setEditQueue(ids); picking.stop() }}>{t('common.edit')}</button>
+              <button className="btn btn-danger" onClick={() => setAsk('delete')}>{t('common.delete')}</button>
             </>
           ))}
       </div>
       <ConfirmSheet
-        open={asking && ask === 'delete'}
+        open={ask === 'delete'}
         title={t('emp.delete')}
-        message={t('bulk.deleteQ', { people: whoN(chosen.length) })}
+        message={t('bulk.deleteQ', { people: f.people(chosen.length) })}
         confirmLabel={t('common.delete')}
         danger
-        onConfirm={confirmed}
-        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          showToast(t('bulk.deleted', { n: chosen.length }), deleteEmployees(chosen.map((e) => e.id)))
+          picking.stop()
+        }}
+        onClose={() => setAsk(null)}
       />
-      <Sheet open={asking && ask !== 'delete'} onClose={() => setAsking(false)} title={ask === 'pay' ? t('pay.markPaid') : t('pay.markUnpaid')}>
-        <div className="stack">
-          {ask === 'pay' && (
-            <Segmented label={t('bulk.payWhat')} value={scope} onChange={setScope}
-              options={[['owed', t('bulk.allOwed')], ['period', t('bulk.byPeriod')]]} />
-          )}
-          {(ask === 'unpay' || scope === 'period') && <PeriodPicker state={period} />}
-          <p className="confirm-text">{question}</p>
-          {outside > 0 && <p className="muted">{t('bulk.owedOutside', { days: daysN(outside), amount: f.money(outsideAmount) })}</p>}
-          <div className="actions">
-            <span className="spacer" />
-            <button type="button" className="btn btn-ghost" onClick={() => setAsking(false)}>{t('common.cancel')}</button>
-            <button type="button" className="btn btn-primary" disabled={!settles.length} onClick={() => { confirmed(); setAsking(false) }}>{ask === 'pay' ? t('bulk.pay') : t('bulk.unpay')}</button>
-          </div>
-        </div>
-      </Sheet>
+      <PaySheet kind={ask === 'delete' ? null : ask} people={chosen} onClose={() => setAsk(null)} onDone={picking.stop} />
       <EmployeeForm
         open={editQueue.length > 0}
         emp={employees.find((e) => e.id === editQueue[0])}
@@ -274,7 +220,8 @@ function RowTrace({ first, last }: { first: boolean; last: boolean }) {
 /** What the paid check is about to do: settle a day, clear its mark, or settle a changed day at its new pay. */
 type PayQuestion = { kind: 'pay' | 'unpay' | 'again'; date: string; now: number; was: number }
 
-function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) {
+/** Without `onBack` it is beside the list, which is the way to anyone else. */
+function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack?: () => void }) {
   const { entries, settings, paid } = useStore()
   useNow(60_000) // shifts on the clock keep counting
   const f = useFmt()
@@ -283,24 +230,20 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
   const [editing, setEditing] = useState(false)
   const [day, setDay] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  // Marking and un-marking both change what the books say, so both ask first. The question is kept
-  // apart from whether its sheet is open, so the text stays put while the sheet slides away.
+  // marking and un-marking both change what the books say, so both ask first
   const [ask, setAsk] = useState<PayQuestion | null>(null)
-  const [asking, setAsking] = useState(false)
   const r = summarize(emp, entries, settings, period.period.from, period.period.to, paid)
-  const question = (d: DayRow) => {
+  const question = (d: DayRow) =>
     setAsk(d.changed ? { kind: 'again', date: d.date, now: d.pay, was: d.paidAmount } : { kind: d.paid ? 'unpay' : 'pay', date: d.date, now: d.pay, was: d.paidAmount })
-    setAsking(true)
-  }
 
   return (
     <>
       <header className="top">
-        <button className="icon-btn" aria-label={t('common.back')} onClick={onBack}><ArrowLeftIcon size={20} className="flip" /></button>
+        {onBack && <button className="icon-btn" aria-label={t('common.back')} onClick={onBack}><ArrowLeftIcon size={20} className="flip" /></button>}
         <div className="top-title">
           <h1 dir="auto">{emp.name}</h1>
           <p className="muted num">
-            {t(perKey(settings), { rate: f.money(r.rate) })}
+            {f.rates(r.by)}
             {ownRate(emp, settings) != null && <span className="tag">{t('emp.ownRate')}</span>}
             {emp.phone && <> <a className="ltr" href={`tel:${emp.phone}`}>{emp.phone}</a></>}
           </p>
@@ -332,7 +275,9 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
           <span className="days-head-paid">{t('sum.paid')}</span>
         </div>
         <ul className="list days">
-          {r.days.map((d) => (
+          {r.days.map((d) => {
+            const growing = d.settle === 'growing'
+            return (
             <li key={d.date} className="day-line">
               <button className="day-row" onClick={() => setDay(d.date)}>
                 <span className="day-date">{f.day(d.date)}</span>
@@ -346,18 +291,17 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
                   {/* paid, then the hours changed: say by how much, which way */}
                   {d.changed && (
                     <span className="paid-changed">
-                      {d.pay > d.paidAmount ? t('pay.owedMore', { amount: f.money(d.pay - d.paidAmount) }) : t('pay.overpaid', { amount: f.money(d.paidAmount - d.pay) })}
+                      {t(d.owed > 0 ? 'pay.owedMore' : 'pay.overpaid', { amount: f.money(Math.abs(d.owed)) })}
                     </span>
                   )}
                 </span>
               </button>
-              {/* a shift still on the clock has pay that is still growing, so it can't be settled yet */}
               <button
                 className={`day-paid${d.paid ? ' is-paid' : ''}${d.changed ? ' is-changed' : ''}`}
                 aria-pressed={d.paid}
-                aria-label={d.changed ? t('pay.markAgain') : d.paid ? t('pay.markUnpaid') : d.open ? t('pay.openShift') : t('pay.markPaid')}
-                title={!d.paid && d.open ? t('pay.openShift') : undefined}
-                disabled={!d.paid && d.open}
+                aria-label={growing ? t('pay.openShift') : d.changed ? t('pay.markAgain') : d.paid ? t('pay.markUnpaid') : t('pay.markPaid')}
+                title={growing ? t('pay.openShift') : undefined}
+                disabled={growing}
                 onClick={() => question(d)}
               >
                 {/* a round checkbox: empty is owed, filled is paid; a warning when the pay moved after paying */}
@@ -367,7 +311,8 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
                   : <CircleIcon size={24} />}
               </button>
             </li>
-          ))}
+            )
+          })}
         </ul>
         </>
       )}
@@ -376,14 +321,14 @@ function EmployeeDetail({ emp, onBack }: { emp: Employee; onBack: () => void }) 
       <DaySheet date={day} empId={emp.id} onClose={() => setDay(null)} />
       <AddEntrySheet empId={emp.id} open={adding} onClose={() => setAdding(false)} />
       <ConfirmSheet
-        open={asking}
+        open={!!ask}
         title={ask?.kind === 'unpay' ? t('pay.markUnpaid') : t('pay.markPaid')}
         message={!ask ? '' : t(ask.kind === 'pay' ? 'pay.confirm' : ask.kind === 'unpay' ? 'pay.confirmUnpaid' : 'pay.confirmAgain', {
           date: f.day(ask.date), now: f.money(ask.now), was: f.money(ask.was),
         })}
         confirmLabel={ask?.kind === 'unpay' ? t('pay.markUnpaid') : t('pay.markPaid')}
-        onConfirm={() => ask && markPaid(emp.id, ask.date, ask.kind === 'unpay' ? null : ask.now)}
-        onClose={() => setAsking(false)}
+        onConfirm={() => ask && markPaid([{ empId: emp.id, date: ask.date, amount: ask.kind === 'unpay' ? null : ask.now }])}
+        onClose={() => setAsk(null)}
       />
     </>
   )
@@ -455,7 +400,7 @@ function ExportAllSheet({ open, onClose }: { open: boolean; onClose: () => void 
   const f = useFmt()
   const period = usePeriod()
   const { from, to } = period.period
-  const total = employees.reduce((n, e) => n + summarize(e, entries, settings, from, to).pay, 0)
+  const total = teamTotal(employees.map((e) => summarize(e, entries, settings, from, to))).pay
   return (
     <Sheet open={open} onClose={onClose} title={f.t('export.allTitle')}>
       <div className="stack">
@@ -528,10 +473,10 @@ function EmployeeFormBody({ emp, step, onClose, onCreated, onDeleted }: { emp?: 
   }
   const reallyDelete = () => {
     if (!emp) return
-    const removed = deleteEmployee(emp.id)
+    const undo = deleteEmployees([emp.id])
     done()
     onDeleted?.()
-    if (removed) showToast(t('toast.employeeDeleted', { name: emp.name }), () => restoreEmployee(removed))
+    showToast(t('toast.employeeDeleted', { name: emp.name }), undo)
   }
 
   return (
@@ -551,7 +496,7 @@ function EmployeeFormBody({ emp, step, onClose, onCreated, onDeleted }: { emp?: 
       <Field
         label={t(byDay ? 'emp.dayRate' : 'emp.rate')}
         error={rateError}
-        hint={fallback > 0 ? t(byDay ? 'emp.dayRateHint' : 'emp.rateHint', { rate: f.money(fallback) }) : t(byDay ? 'emp.dayRateHintUnset' : 'emp.rateHintUnset')}
+        hint={`${fallback > 0 ? t(byDay ? 'emp.dayRateHint' : 'emp.rateHint', { rate: f.money(fallback) }) : t(byDay ? 'emp.dayRateHintUnset' : 'emp.rateHintUnset')}${emp ? ` ${t('emp.rateFrom')}` : ''}`}
       >
         <input type="text" inputMode="decimal" value={rate} placeholder={fallback > 0 ? numText(fallback) : undefined} aria-invalid={!!rateError} onChange={(e) => { setRate(e.target.value); setRateError('') }} onBlur={() => { if (parseNum(rate) >= 0) setRate(numText(parseNum(rate))) }} />
       </Field>

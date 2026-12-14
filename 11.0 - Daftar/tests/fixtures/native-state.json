@@ -1,0 +1,22 @@
+{
+  "autoOutHrs": 12,
+  "remindAt": "21:30",
+  "remindTitle": "Still on the clock",
+  "words": {
+    "subNone": "No one on the clock",
+    "subMany": "{n} on the clock",
+    "out": "Out",
+    "undo": "Undo",
+    "failed": "Couldn't save that. Open Daftar to do it there.",
+    "am": "AM",
+    "pm": "PM"
+  },
+  "entries": [
+    { "id": "1", "empId": "a", "date": "2026-12-10", "start": "08:00" },
+    { "id": "4", "empId": "b", "date": "2026-12-09", "start": "20:30", "keepOpen": true }
+  ],
+  "employees": [
+    { "id": "a", "name": "Rami" },
+    { "id": "b", "name": "Huda" }
+  ]
+}

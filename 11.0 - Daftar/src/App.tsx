@@ -1,30 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
 import { CalendarBlankIcon, ClockIcon, GearSixIcon, UsersIcon, XIcon } from '@phosphor-icons/react'
 import { formatters, translator, useFmt, type Key } from './lib/i18n'
-import { applyAutoClockOut, getState, reopenEntries, restoreEntries, save, useStore } from './lib/store'
+import { applyAutoClockOut, getState, save, useStore } from './lib/store'
 import { syncReminders } from './lib/reminders'
-import { applyPendingClosures, applyWidgetOuts } from './lib/background'
-import { syncWidget } from './lib/widget'
+import { applyWidgetOuts } from './lib/background'
 import { setTrouble, useTrouble } from './lib/trouble'
-import { entryMinutes } from './lib/pay'
-import { backStack } from './components/hooks'
+import { backStack, useAppEvent, useDesk } from './components/hooks'
 import { UpdateAction, updateError, updateHint } from './components/UpdateAction'
-import { showToast, ToastHost } from './components/toast'
-import { APP_VERSION, checkForUpdate, checkIfStale, dismissUpdate, isDismissed, useUpdate } from './lib/update'
+import { clockedOutText, showToast, ToastHost } from './components/toast'
+import { APP_VERSION, checkForUpdate, checkIfStale, dismissUpdate, useDismissed, useUpdate } from './lib/update'
 import { maybeAutoBackup } from './lib/autobackup'
-import { firstOpen, Opening } from './components/Wordmark'
+import { firstOpen, Opening, Wordmark } from './components/Wordmark'
 import { GuideNote, GuideSetup, PencilRing } from './components/Guide'
 import { WhatsNew } from './components/WhatsNew'
-import { useGuide } from './lib/guide'
+import { guideTab, useGuide, type Tab } from './lib/guide'
 import { markNewsSeen, useUnseenNews } from './lib/news'
 import { Today } from './screens/Today'
 import { Calendar } from './screens/Calendar'
 import { Employees } from './screens/Employees'
 import { Settings } from './screens/Settings'
-
-type Tab = 'today' | 'calendar' | 'employees' | 'settings'
 
 const TABS: [Tab, Key, typeof ClockIcon][] = [
   ['today', 'nav.today', ClockIcon],
@@ -34,34 +30,23 @@ const TABS: [Tab, Key, typeof ClockIcon][] = [
 ]
 
 /**
- * When the app opens or returns: shifts clocked out on the widget are written down; shifts past the auto-close cap close at it, which is said with
- * an Undo because it adds paid hours; then an automatic backup is kept if the last is a day old.
+ * When the app opens or returns: shifts clocked out on the widget are written down, at their own
+ * times; then shifts past the auto-close cap close at it. Both are said, with an Undo, because they
+ * change paid hours. Last, an automatic backup is kept if the newest is a day old.
  */
 async function openingChecks() {
-  const outs = await applyWidgetOuts() // first: these have their own end, not the cap's
-  const pending = await applyPendingClosures()
+  const outs = await applyWidgetOuts()
+  const { closed, undo } = applyAutoClockOut()
   const { settings, employees } = getState()
-  const closed = [...pending, ...applyAutoClockOut(settings.autoOutHrs)]
   const f = formatters(settings)
+  const news: { text: string; undo: () => void }[] = []
+  if (outs && outs.closed.length + outs.dropped.length) news.push({ text: clockedOutText(f, outs), undo: outs.undo })
   if (closed.length) {
     const h = f.hm(settings.autoOutHrs * 60)
     const name = employees.find((e) => e.id === closed[0].empId)?.name ?? ''
-    showToast(
-      closed.length === 1 ? f.t('toast.autoClosed', { name, date: f.day(closed[0].date), h }) : f.t('toast.autoClosedN', { n: closed.length, h }),
-      () => reopenEntries(closed),
-      15_000,
-    )
-  } else if (outs.length) {
-    const { entries } = getState()
-    const name = employees.find((e) => e.id === outs[0].empId)?.name ?? ''
-    const now = entries.find((e) => e.id === outs[0].id) // gone if it ended the minute it began
-    showToast(
-      outs.length > 1 ? f.t('toast.clockedOutAll', { n: outs.length })
-        : now ? f.t('toast.clockedOut', { name, h: f.hm(entryMinutes(now)) }) : f.t('toast.clockOutDropped', { name }),
-      () => restoreEntries(outs),
-      15_000,
-    )
+    news.push({ text: closed.length === 1 ? f.t('toast.autoClosed', { name, date: f.day(closed[0].date), h }) : f.t('toast.autoClosedN', { n: closed.length, h }), undo })
   }
+  if (news.length) showToast(news.map((n) => n.text).join('\n'), () => news.forEach((n) => n.undo()), 15_000)
   void maybeAutoBackup(getState(), APP_VERSION)
 }
 
@@ -75,9 +60,8 @@ export default function App() {
   const guide = useGuide()
   const guiding = guide !== 'setup' && guide !== 'done'
   const trouble = useTrouble()
-  // the tab the guide's step happens on, when it isn't this one. Adding works on Today only while it is empty.
-  const step = guide === 'days' ? tab : guide === 'calendar' ? 'calendar' : guide === 'see' || (guide === 'add' && employees.length > 0) ? 'employees' : 'today'
-  const elsewhere = guiding && tab !== step && !(guide === 'add' && tab === 'employees') ? step : null
+  const desk = useDesk()
+  const elsewhere = guideTab(guide, tab, employees.length)
 
   useEffect(() => {
     const html = document.documentElement
@@ -88,64 +72,40 @@ export default function App() {
   }, [settings.lang, settings.theme])
 
   // hardware back: close sheet, then leave employee detail, then go to Today, then exit
-  const onBack = useRef(() => {})
-  useEffect(() => {
-    onBack.current = () => {
-      if (backStack.length) backStack[backStack.length - 1]()
-      else if (tab === 'employees' && empId) setEmpId(null)
-      else if (tab !== 'today') setTab('today')
-      else CapApp.exitApp()
-    }
-  }, [tab, empId])
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return
-    const sub = CapApp.addListener('backButton', () => onBack.current())
-    return () => void sub.then((s) => s.remove())
-  }, [])
+  useAppEvent('backButton', () => {
+    if (backStack.length) backStack[backStack.length - 1]()
+    else if (tab === 'employees' && empId) setEmpId(null)
+    else if (tab !== 'today') setTab('today')
+    else void CapApp.exitApp()
+  })
 
   // update check on launch, and again when the app returns to the foreground after a while. Only
   // the Android app: updates are APKs, and the web version is always the latest when it loads.
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return
-    void checkForUpdate({ quiet: true })
-    const sub = CapApp.addListener('resume', checkIfStale)
-    return () => void sub.then((s) => s.remove())
-  }, [])
-
+  useEffect(() => { if (Capacitor.isNativePlatform()) void checkForUpdate({ quiet: true }) }, [])
   useEffect(() => { void openingChecks() }, [])
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return
-    const sub = CapApp.addListener('resume', () => void openingChecks())
-    return () => void sub.then((s) => s.remove())
-  }, [])
+  useAppEvent('resume', () => {
+    checkIfStale()
+    void openingChecks()
+  })
 
   // a name tapped on the widget: daftar://person/<id>, from WidgetTapActivity
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return
-    const sub = CapApp.addListener('appUrlOpen', ({ url }) => {
-      const id = url.match(/^daftar:\/\/person\/(.+)$/)?.[1]
-      if (!id) return
-      setTab('employees')
-      setEmpId(decodeURIComponent(id))
-    })
-    return () => void sub.then((s) => s.remove())
-  }, [])
+  useAppEvent('appUrlOpen', ({ url }) => {
+    const id = url.match(/^daftar:\/\/person\/(.+)$/)?.[1]
+    if (!id) return
+    setTab('employees')
+    setEmpId(decodeURIComponent(id))
+  })
 
-  // keep the still-on-the-clock reminder in step with open shifts and the chosen time
+  // keep the widget and the still-on-the-clock reminder in step with open shifts and their settings
   useEffect(() => {
     void syncReminders(getState())
   }, [settings.remindAt, settings.autoOutHrs, settings.lang, settings.clock, entries, employees])
 
-  // and the home-screen widget's picture of who is on the clock
-  useEffect(() => {
-    void syncWidget(getState())
-  }, [entries, employees, settings.lang, settings.clock])
-
   return (
     <div className={`app${guiding || trouble ? ' has-top' : ''}`}>
       {(guiding || trouble) && (
-        <div>
-          {guiding && <GuideNote tab={tab} person={tab === 'employees' && empId != null} go={elsewhere && `nav.${elsewhere}`} />}
+        <div className="app-top">
+          {guiding && <GuideNote tab={tab} person={tab === 'employees' && empId != null} go={elsewhere} />}
           <TroubleBar />
         </div>
       )}
@@ -159,6 +119,7 @@ export default function App() {
       </main>
       <ToastHost />
       <nav className="tabs">
+        {desk && <Wordmark />}
         {TABS.map(([id, label, Icon]) => (
           <button
             key={id}
@@ -216,7 +177,8 @@ function NewsBanner() {
 function UpdateBanner() {
   const state = useUpdate()
   const { t } = useFmt()
-  if ((state.status !== 'available' && state.status !== 'downloading') || isDismissed(state.version)) return null
+  const dismissed = useDismissed('version' in state ? state.version : '')
+  if ((state.status !== 'available' && state.status !== 'downloading') || dismissed) return null
   const error = updateError(state, t)
   const hint = updateHint(state, t)
   return (

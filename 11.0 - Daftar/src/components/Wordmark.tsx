@@ -71,7 +71,7 @@ export function Word({ id, ref }: { id: string; ref?: React.Ref<SVGSVGElement> }
   )
 }
 
-/** Daftar's name in the header, which a pencil writes once per launch. */
+/** Daftar's name in the header, or over a wide window's menu, which a pencil writes once per launch. */
 export function Wordmark() {
   const ref = useRef<SVGSVGElement>(null)
   const [write] = useState(() => !written)
@@ -97,7 +97,7 @@ export function Opening({ onDone }: { onDone: () => void }) {
     try { localStorage.setItem(OPENED_KEY, '1') } catch { /* it shows again next time */ }
     const el = root.current!
     const word = el.querySelector<SVGSVGElement>('.opening-word .wordmark')!
-    const header = document.querySelector<SVGSVGElement>('.top .wordmark')
+    const header = document.querySelector<SVGSVGElement>('.top .wordmark, .tabs .wordmark')
     if (header) header.style.visibility = 'hidden'
     el.focus({ preventScroll: true })
     let leaving = false

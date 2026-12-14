@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import { autoCloseEnd, entryMinutes, isLive, isOpen } from './pay'
+import { autoCloseEnd, isLive, isOpen, keepEarlier, ownRates, payRules } from './pay'
 import { isoDate, nowHM } from './dates'
 import { asciiDigits } from './names'
 import { setTrouble } from './trouble'
-import type { Employee, Entry, Payment, Settings, State, Tombstone } from './types'
+import type { Employee, Entry, Settings, State, Tombstone } from './types'
 
 const KEY = 'daftar.v1'
 
@@ -77,29 +77,42 @@ let state = load()
 /** Nothing was saved on this device before this start. */
 export const firstStart = state === defaults
 const subs = new Set<() => void>()
-let unwritten: string | null = null
 
 /** Saves the notebook as it is now. A save that fails is said over the screen until one works. */
 export function save() {
   const text = JSON.stringify({ ...state, saves: ++saves })
   let spared = true
   try { localStorage.setItem(KEY, text) } catch { spared = false }
-  if (!file) return setTrouble('save', !spared)
-  // once for everything a tap changes: paying a month marks every day of it
-  if (unwritten == null) {
-    queueMicrotask(() => {
-      const last = unwritten!
-      unwritten = null
-      setTrouble('save', !file.write(last))
-    })
-  }
-  unwritten = text
+  // beside the file the browser storage is only a spare, so it may fail unsaid
+  setTrouble('save', file ? !file.write(text) : !spared)
 }
 
-function update(fn: (s: State) => State) {
-  state = fn(state)
+/** Takes one action back: whatever it added, changed or removed is as it was before, and everything else stays as it is now. */
+export type Undo = () => void
+
+/** Every action is one of these: all it changes at once, one save, and its own Undo. */
+function update(fn: (s: State) => State): Undo {
+  const was = state
+  const became = state = fn(state)
   save()
   subs.forEach((f) => f())
+  return () => void update((s) => putBack(s, was, became))
+}
+
+function putBack(s: State, was: State, became: State): State {
+  const back = <T>(key: (x: T) => string, now: T[], a: T[], b: T[]) => {
+    const inA = new Set(a), inB = new Set(b)
+    const touched = new Set([...a.filter((x) => !inB.has(x)), ...b.filter((x) => !inA.has(x))].map(key))
+    return touched.size ? [...now.filter((x) => !touched.has(key(x))), ...a.filter((x) => touched.has(key(x)))] : now
+  }
+  const changed = (Object.keys({ ...was.settings, ...became.settings }) as (keyof Settings)[]).filter((k) => was.settings[k] !== became.settings[k])
+  return prunePaid({
+    settings: changed.length ? { ...s.settings, ...Object.fromEntries(changed.map((k) => [k, was.settings[k]])) } : s.settings,
+    employees: back((e) => e.id, s.employees, was.employees, became.employees),
+    entries: back((e) => e.id, s.entries, was.entries, became.entries),
+    paid: back((p) => paidKey(p.empId, p.date), s.paid, was.paid, became.paid),
+    deleted: back((d) => `${d.kind} ${d.id}`, s.deleted, was.deleted, became.deleted),
+  })
 }
 
 export function useStore() {
@@ -108,12 +121,11 @@ export function useStore() {
 
 export const getState = () => state
 
-/** Replaces the whole notebook (restoring a backup). Returns what was there, for Undo. */
-export function replaceState(next: Partial<State>): State {
-  const before = state
-  update(() => complete(next))
+/** Replaces the whole notebook (restoring a backup). */
+export function replaceState(next: Partial<State>): Undo {
+  const undo = update(() => complete(next))
   setTrouble('lost', false)
-  return before
+  return undo
 }
 
 /**
@@ -135,191 +147,152 @@ export const numText = (n: number) => n.toLocaleString('en-US', { maximumFractio
 
 const stamp = () => new Date().toISOString()
 /** Adds deletion notes, replacing older notes for the same things. */
-const forget = (s: State, kind: Tombstone['kind'], ids: string[], at = stamp()): Tombstone[] => [
-  ...s.deleted.filter((d) => !(d.kind === kind && ids.includes(d.id))),
-  ...ids.map((id) => ({ kind, id, at })),
-]
+const forget = (s: State, kind: Tombstone['kind'], ids: string[]): Tombstone[] => {
+  const at = stamp()
+  return [...s.deleted.filter((d) => !(d.kind === kind && ids.includes(d.id))), ...ids.map((id) => ({ kind, id, at }))]
+}
 const paidKey = (empId: string, date: string) => `${empId} ${date}`
 
+/** A change of pay counts from today: the days before it keep what they went by (pay.ts, keepEarlier). */
 export function saveSettings(patch: Partial<Settings>) {
-  update((s) => ({ ...s, settings: { ...s.settings, ...patch } }))
+  const today = isoDate(new Date())
+  return update((s) => {
+    const next = { ...s.settings, ...patch }
+    const earlier = keepEarlier(s.settings.earlier, payRules(s.settings), payRules(next), today, s.entries.some((e) => e.date < today))
+    return { ...s, settings: { ...next, earlier } }
+  })
 }
 
-export function saveEmployee(emp: Omit<Employee, 'id'> & { id?: string }): string {
+/** Adds or edits a person. An own rate counts from today, like any change of pay. */
+export function saveEmployee(emp: Omit<Employee, 'id' | 'earlier'> & { id?: string }): string {
   const id = emp.id ?? crypto.randomUUID()
+  const today = isoDate(new Date())
   update((s) => ({
     ...s,
     employees: emp.id
-      ? s.employees.map((e) => (e.id === id ? { ...emp, id, updatedAt: stamp() } : e))
+      ? s.employees.map((e) => (e.id === id
+        ? { ...emp, id, earlier: keepEarlier(e.earlier, ownRates(e), ownRates(emp), today, s.entries.some((x) => x.empId === id && x.date < today)), updatedAt: stamp() }
+        : e))
       : [...s.employees, { ...emp, id, updatedAt: stamp() }],
   }))
   return id
 }
 
-/** What deleting a person took away, for Undo. */
-export type Removed = { employee: Employee; entries: Entry[]; paid: Payment[] }
-
-export function deleteEmployee(id: string): Removed | null {
-  const employee = state.employees.find((e) => e.id === id)
-  if (!employee) return null
-  const removed = { employee, entries: state.entries.filter((e) => e.empId === id), paid: state.paid.filter((p) => p.empId === id) }
-  update((s) => ({
+export function deleteEmployees(ids: string[]): Undo {
+  const gone = new Set(ids)
+  return update((s) => ({
     ...s,
-    employees: s.employees.filter((e) => e.id !== id),
-    entries: s.entries.filter((e) => e.empId !== id),
-    paid: s.paid.filter((p) => p.empId !== id),
-    // the person's note covers their time and paid marks too
-    deleted: forget(s, 'employee', [id]),
-  }))
-  return removed
-}
-
-/** Undoes deleteEmployee: the person comes back with their time and paid days. */
-export function restoreEmployee({ employee, entries, paid }: Removed) {
-  update((s) => ({
-    ...s,
-    employees: [...s.employees.filter((e) => e.id !== employee.id), employee],
-    entries: [...s.entries.filter((e) => e.empId !== employee.id), ...entries],
-    paid: [...s.paid.filter((p) => p.empId !== employee.id), ...paid],
-    deleted: s.deleted.filter((d) => !(d.kind === 'employee' && d.id === employee.id)),
+    employees: s.employees.filter((e) => !gone.has(e.id)),
+    entries: s.entries.filter((e) => !gone.has(e.empId)),
+    paid: s.paid.filter((p) => !gone.has(p.empId)),
+    // a person's note covers their time and paid marks too
+    deleted: forget(s, 'employee', ids),
   }))
 }
 
-export function saveEntry(entry: Omit<Entry, 'id'> & { id?: string }): string {
-  const id = entry.id ?? crypto.randomUUID()
+/** Adds entries, or with an id edits that one. An open shift that was kept open stays so. */
+export function saveEntries(list: (Omit<Entry, 'id' | 'keepOpen'> & { id?: string })[]): Undo {
+  const at = stamp()
+  const edits = new Map(list.filter((e) => e.id).map((e) => [e.id, e]))
+  const added = list.filter((e) => !e.id).map((e): Entry => ({ ...e, id: crypto.randomUUID(), updatedAt: at }))
   // an entry moved to another day or person can leave its old day empty
-  update((s) => prunePaid({
+  return update((s) => prunePaid({
     ...s,
-    entries: entry.id
-      ? s.entries.map((e) => (e.id === id ? { ...entry, id, updatedAt: stamp() } : e))
-      : [...s.entries, { ...entry, id, updatedAt: stamp() }],
-  })[0])
-  return id
-}
-
-/** Undoes adding an entry (clocking in): gone as if never made, so it leaves no deletion note. */
-export function unaddEntry(id: string) {
-  update((s) => prunePaid({ ...s, entries: s.entries.filter((e) => e.id !== id) })[0])
-}
-
-/**
- * Drops the paid marks of days that no longer have any time, so a day logged again later starts
- * unpaid. Returns the marks it dropped, for an undo to put back.
- */
-function prunePaid(s: State): [State, Payment[]] {
-  const worked = new Set(s.entries.map((e) => `${e.empId} ${e.date}`))
-  const gone = s.paid.filter((p) => !worked.has(`${p.empId} ${p.date}`))
-  return gone.length ? [{ ...s, paid: s.paid.filter((p) => !gone.includes(p)) }, gone] : [s, []]
-}
-
-/** Deletes an entry. Returns the paid marks that went with it (its day had no other time). */
-export function deleteEntry(id: string): Payment[] {
-  let gone: Payment[] = []
-  update((s) => {
-    const [next, dropped] = prunePaid({ ...s, entries: s.entries.filter((e) => e.id !== id), deleted: forget(s, 'entry', [id]) })
-    gone = dropped
-    return next
-  })
-  return gone
-}
-
-/**
- * Settles one person's day at `amount`, or clears the mark with null. Marking a day again
- * replaces its record, so re-marking a changed day settles it at its new pay.
- */
-export function markPaid(empId: string, date: string, amount: number | null) {
-  update((s) => {
-    const others = s.paid.filter((p) => !(p.empId === empId && p.date === date))
-    const key = paidKey(empId, date)
-    return amount == null
-      ? { ...s, paid: others, deleted: forget(s, 'paid', [key]) }
-      : { ...s, paid: [...others, { empId, date, at: stamp(), amount }], deleted: s.deleted.filter((d) => !(d.kind === 'paid' && d.id === key)) }
-  })
-}
-
-export const openEntry = (entries: Entry[], empId: string) =>
-  entries.find((e) => e.empId === empId && e.start && !e.end && e.hours == null)
-
-/** Returns the new entry's id, for Undo. */
-export function clockIn(empId: string): string {
-  const now = new Date()
-  return saveEntry({ empId, date: isoDate(now), start: nowHM(now) })
-}
-
-/** Continue a shift that was clocked out: the entry is open again from its original start. */
-export function resumeEntry(entry: Entry) {
-  saveEntry({ ...entry, end: undefined })
-}
-
-/**
- * Clocks out everyone on the clock, or only the shift `id` (shifts open for over a day are left for
- * someone to fix), and returns the entries as they were, for Undo.
- */
-export function clockOutAll(now = new Date(), id?: string): Entry[] {
-  const live = state.entries.filter((e) => isLive(e, now.getTime()) && (!id || e.id === id))
-  const end = nowHM(now), today = isoDate(now)
-  const ids = new Set(live.map((e) => e.id))
-  const at = stamp()
-  // like clockOut: a shift clocked out in the same minute it began is dropped
-  const dropped = live.filter((e) => e.date === today && e.start === end).map((e) => e.id)
-  update((s) => ({
-    ...s,
-    entries: s.entries.flatMap((e) => (!ids.has(e.id) ? [e] : dropped.includes(e.id) ? [] : [{ ...e, end, updatedAt: at }])),
-    deleted: dropped.length ? forget(s, 'entry', dropped, at) : s.deleted,
-  }))
-  return live
-}
-
-/** Closes shifts that ran past the auto-close cap, at the cap. Returns them as they were. */
-export function applyAutoClockOut(maxHrs: number, now = new Date()): Entry[] {
-  if (!(maxHrs > 0)) return []
-  const t = now.getTime()
-  const closing = state.entries.filter((e) => autoCloseEnd(e, maxHrs, t))
-  if (!closing.length) return []
-  const ends = new Map(closing.map((e) => [e.id, autoCloseEnd(e, maxHrs, t)!]))
-  const at = stamp()
-  update((s) => ({ ...s, entries: s.entries.map((e) => (ends.has(e.id) ? { ...e, end: ends.get(e.id), updatedAt: at } : e)) }))
-  return closing
-}
-
-/** Closes the given shifts at the given ends, if they are still on the clock. Returns them as they were. */
-export function closeEntries(ends: { id: string; end: string }[]): Entry[] {
-  const byId = new Map(ends.map((x) => [x.id, x.end]))
-  const live = (e: Entry) => byId.has(e.id) && isOpen(e)
-  const closing = state.entries.filter(live)
-  if (!closing.length) return []
-  const at = stamp()
-  update((s) => ({ ...s, entries: s.entries.map((e) => (live(e) ? { ...e, end: byId.get(e.id), updatedAt: at } : e)) }))
-  return closing
-}
-
-/** Undoes an auto-close: the shifts are open again, and stay so instead of closing at the next open. */
-export function reopenEntries(closed: Entry[]) {
-  restoreEntries(closed.map((e) => ({ ...e, keepOpen: true })))
-}
-
-/** Puts entries back exactly as given (Undo): replaces ones that still exist, re-adds deleted ones. */
-export function restoreEntries(list: Entry[], payments: Payment[] = []) {
-  const ids = new Set(list.map((e) => e.id))
-  update((s) => ({
-    ...s,
-    entries: [...s.entries.filter((e) => !ids.has(e.id)), ...list],
-    paid: [...s.paid, ...payments],
-    // undone deletions are no longer deletions
-    deleted: s.deleted.filter((d) => !(d.kind === 'entry' && ids.has(d.id))),
+    entries: [...s.entries.map((e) => {
+      const edit = edits.get(e.id)
+      if (!edit) return e
+      const next: Entry = { ...edit, id: e.id, updatedAt: at }
+      return e.keepOpen && isOpen(next) ? { ...next, keepOpen: true as const } : next
+    }), ...added],
   }))
 }
 
+/** Drops the paid marks of days that no longer have any time, so a day logged again later starts unpaid. */
+function prunePaid(s: State): State {
+  const worked = new Set(s.entries.map((e) => paidKey(e.empId, e.date)))
+  const paid = s.paid.filter((p) => worked.has(paidKey(p.empId, p.date)))
+  return paid.length === s.paid.length ? s : { ...s, paid }
+}
+
+export const deleteEntry = (id: string): Undo =>
+  update((s) => prunePaid({ ...s, entries: s.entries.filter((e) => e.id !== id), deleted: forget(s, 'entry', [id]) }))
+
 /**
- * Clocking out in the same minute as clocking in is treated as a mis-tap: the empty entry is
- * dropped. Returns the shift's minutes, or null when it was dropped; restoreEntries([entry]) undoes.
+ * Settles people's days, each at its `amount`, or clears the mark where that is null. Marking a day
+ * again replaces its record, so re-marking a changed day settles it at its new pay.
  */
-export function clockOut(entry: Entry): number | null {
-  const end = nowHM()
-  if (entry.date === isoDate(new Date()) && end === entry.start) {
-    deleteEntry(entry.id)
-    return null
+export function markPaid(days: { empId: string; date: string; amount: number | null }[]): Undo {
+  const at = stamp()
+  const keys = new Set(days.map((d) => paidKey(d.empId, d.date)))
+  const cleared = days.filter((d) => d.amount == null).map((d) => paidKey(d.empId, d.date))
+  return update((s) => ({
+    ...s,
+    paid: [...s.paid.filter((p) => !keys.has(paidKey(p.empId, p.date))), ...days.flatMap(({ empId, date, amount }) => (amount == null ? [] : [{ empId, date, at, amount }]))],
+    deleted: [...s.deleted.filter((d) => !(d.kind === 'paid' && keys.has(d.id))), ...cleared.map((id) => ({ kind: 'paid' as const, id, at }))],
+  }))
+}
+
+/* ---------- on and off the clock ---------- */
+
+export const openEntry = (entries: Entry[], empId: string) => entries.find((e) => e.empId === empId && isOpen(e))
+
+export function clockIn(empIds: string[], now = new Date()): Undo {
+  return saveEntries(empIds.map((empId) => ({ empId, date: isoDate(now), start: nowHM(now) })))
+}
+
+/** `closed` shifts have their end; `dropped` ones ended the minute they began, a mis-tap, and are gone. */
+export type ClockedOut = { closed: Entry[]; dropped: Entry[]; undo: Undo }
+
+/**
+ * Clocks out the shifts `ids`, or everyone, now or each at its own moment. A shift open for over a
+ * day is a clock-out someone forgot: the time now says nothing about when it ended, so it is left
+ * on the clock for someone to enter that.
+ */
+export function clockOut(ids?: string[], at?: (id: string) => Date): ClockedOut {
+  const now = new Date(), saved = stamp(), only = ids && new Set(ids)
+  const closed: Entry[] = [], dropped: Entry[] = []
+  for (const e of state.entries) {
+    if (only && !only.has(e.id)) continue
+    const when = at?.(e.id) ?? now, end = nowHM(when)
+    if (!isLive(e, when.getTime())) continue
+    if (e.start === end && e.date === isoDate(when)) dropped.push(e)
+    else closed.push({ ...e, end, updatedAt: saved })
   }
-  saveEntry({ ...entry, end })
-  return entryMinutes({ ...entry, end })
+  return { closed, dropped, undo: closed.length + dropped.length ? endShifts(closed, dropped) : () => {} }
+}
+
+/** Closes shifts that ran past the auto-close limit, at the limit. Undoing it puts them back on the clock. */
+export function applyAutoClockOut(now = Date.now()): ClockedOut {
+  const saved = stamp()
+  const closed = state.entries.flatMap((e) => {
+    const end = autoCloseEnd(e, state.settings.autoOutHrs, now)
+    return end ? [{ ...e, end, updatedAt: saved }] : []
+  })
+  if (closed.length) endShifts(closed, [])
+  return { closed, dropped: [], undo: () => void reopen(closed) }
+}
+
+function endShifts(closed: Entry[], dropped: Entry[]): Undo {
+  const ended = new Map(closed.map((e) => [e.id, e])), gone = new Set(dropped)
+  return update((s) => prunePaid({
+    ...s,
+    entries: s.entries.filter((e) => !gone.has(e)).map((e) => ended.get(e.id) ?? e),
+    deleted: forget(s, 'entry', dropped.map((e) => e.id)),
+  }))
+}
+
+/**
+ * Puts ended shifts back on the clock from their original start. One already past the auto-close
+ * limit is kept open from here: it would close again at the next opening.
+ */
+export function reopen(shifts: Entry[], now = Date.now()): Undo {
+  const ids = new Set(shifts.map((e) => e.id)), saved = stamp()
+  return update((s) => ({
+    ...s,
+    entries: s.entries.map((e) => {
+      if (!ids.has(e.id)) return e
+      const open: Entry = { ...e, end: undefined, updatedAt: saved }
+      return autoCloseEnd(open, s.settings.autoOutHrs, now) ? { ...open, keepOpen: true } : open
+    }),
+  }))
 }

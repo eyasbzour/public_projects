@@ -17,6 +17,8 @@ export function setTrouble(kind: Trouble, is: boolean) {
   subs.forEach((f) => f())
 }
 
+export const hasTrouble = (kind: Trouble) => on.includes(kind)
+
 export function useTrouble(): Trouble | undefined {
   const all = useSyncExternalStore((cb) => (subs.add(cb), () => subs.delete(cb)), () => on)
   return KINDS.find((k) => all.includes(k))

@@ -1,7 +1,6 @@
 import { Capacitor } from '@capacitor/core'
-import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { autoBackupName, backupJson, parseAutoBackupName, readBackup } from './backup'
-import { AUTO_BACKUPS_DIR, readPrivateText } from './nativeFiles'
+import { AUTO_BACKUPS_DIR, deletePrivateFile, listPrivateFiles, readPrivateText, writeNewPrivateText } from './nativeFiles'
 import { setTrouble } from './trouble'
 import type { State } from './types'
 
@@ -10,22 +9,13 @@ const DAY_MS = 20 * 60 * 60 * 1000 // about once a day, not on every open
 
 export type AutoBackup = { name: string; at: number }
 
-const ensureDir = async () => {
-  try { await Filesystem.mkdir({ path: AUTO_BACKUPS_DIR, directory: Directory.Data, recursive: true }) }
-  catch { /* already there */ }
-}
-
-/** Automatic backups on this phone, newest first. Empty on the web version and on any failure. */
+/** Automatic backups on this phone, newest first; none on the web version. Throws when they can't be listed. */
 export async function listAutoBackups(): Promise<AutoBackup[]> {
   if (!Capacitor.isNativePlatform()) return []
-  try {
-    await ensureDir()
-    const { files } = await Filesystem.readdir({ path: AUTO_BACKUPS_DIR, directory: Directory.Data })
-    return files
-      .map((f) => ({ name: f.name, at: parseAutoBackupName(f.name) }))
-      .filter((f): f is AutoBackup => f.at !== null)
-      .sort((a, b) => b.at - a.at)
-  } catch { return [] }
+  return (await listPrivateFiles(AUTO_BACKUPS_DIR))
+    .map((name) => ({ name, at: parseAutoBackupName(name) }))
+    .filter((f): f is AutoBackup => f.at !== null)
+    .sort((a, b) => b.at - a.at)
 }
 
 /**
@@ -36,31 +26,20 @@ export async function listAutoBackups(): Promise<AutoBackup[]> {
  */
 export async function maybeAutoBackup(state: State, version: string, now = new Date()) {
   if (!Capacitor.isNativePlatform() || (!state.employees.length && !state.entries.length)) return
+  const keep = async (autos: AutoBackup[]) => {
+    for (const old of autos.slice(KEEP)) await deletePrivateFile(`${AUTO_BACKUPS_DIR}/${old.name}`).catch(() => {})
+  }
   try {
     const autos = await listAutoBackups()
-    if (autos[0] && now.getTime() - autos[0].at < DAY_MS) {
-      // a fresh newest copy skips the save below, but an over-long list still gets pruned to KEEP
-      for (const old of autos.slice(KEEP)) {
-        await Filesystem.deleteFile({ path: `${AUTO_BACKUPS_DIR}/${old.name}`, directory: Directory.Data }).catch(() => {})
-      }
-      return
-    }
-    const path = `${AUTO_BACKUPS_DIR}/${autoBackupName(now)}`
-    try {
-      await Filesystem.writeFile({ path, data: backupJson(state, version, now), directory: Directory.Data, encoding: Encoding.UTF8 })
-    } catch (e) {
-      // half a copy would pass for today's
-      await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => {})
-      throw e
-    }
+    if (autos[0] && now.getTime() - autos[0].at < DAY_MS) return await keep(autos)
+    const name = autoBackupName(now)
+    await writeNewPrivateText(`${AUTO_BACKUPS_DIR}/${name}`, backupJson(state, version, now))
     setTrouble('backup', false)
-    for (const old of autos.slice(KEEP - 1)) {
-      await Filesystem.deleteFile({ path: `${AUTO_BACKUPS_DIR}/${old.name}`, directory: Directory.Data }).catch(() => {})
-    }
+    await keep([{ name, at: now.getTime() }, ...autos])
   } catch { setTrouble('backup', true) }
 }
 
 /** Reads one automatic backup back through the same checks as a saved file. */
 export async function readAutoBackup(name: string) {
-  return readBackup(await readPrivateText(`${AUTO_BACKUPS_DIR}/${name}`))
+  return readBackup((await readPrivateText(`${AUTO_BACKUPS_DIR}/${name}`)) ?? '')
 }

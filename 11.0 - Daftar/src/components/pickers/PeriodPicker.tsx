@@ -1,10 +1,10 @@
-import { useSyncExternalStore } from 'react'
-import { useFmt } from '../lib/i18n'
-import { isoDate } from '../lib/dates'
-import { useStore } from '../lib/store'
-import type { Period } from '../lib/export'
-import { DateField } from './pickers/DateField'
-import { Field, Segmented } from './ui'
+import { useFmt } from '../../lib/i18n'
+import { isoDate } from '../../lib/dates'
+import { onDevice } from '../../lib/onDevice'
+import { useStore } from '../../lib/store'
+import type { Period } from '../../lib/export'
+import { DateField } from './DateField'
+import { Field, Segmented } from '../ui'
 export type Preset = 'today' | 'week' | 'month' | 'lastMonth' | 'custom'
 const PRESETS: Preset[] = ['today', 'week', 'month', 'lastMonth', 'custom']
 
@@ -23,33 +23,25 @@ function presetRange(p: Exclude<Preset, 'custom'>, weekStart: number): Period {
  * The period Employees shows: the list's figures, a person's page, Export all and bulk Pay all
  * read this one choice, kept on this phone (not in backups) so it stays as last picked.
  */
-const PERIOD_KEY = 'daftar.period'
 type PeriodChoice = { preset: Preset; custom: Period | null }
-let periodChoice: PeriodChoice = (() => {
+const choice = onDevice<PeriodChoice>('daftar.period', (saved) => {
   try {
-    const c = JSON.parse(localStorage.getItem(PERIOD_KEY) ?? 'null')
+    const c = JSON.parse(saved ?? 'null')
     if (PRESETS.includes(c?.preset)) return { preset: c.preset, custom: typeof c.custom?.from === 'string' && typeof c.custom?.to === 'string' ? c.custom : null }
-  } catch { /* unreadable: start from the default */ }
+  } catch { /* damaged: start from the default */ }
   return { preset: 'month', custom: null }
-})()
-const periodListeners = new Set<() => void>()
-function choosePeriod(c: PeriodChoice) {
-  periodChoice = c
-  localStorage.setItem(PERIOD_KEY, JSON.stringify(c))
-  periodListeners.forEach((fn) => fn())
-}
-const watchPeriod = (fn: () => void) => { periodListeners.add(fn); return () => { periodListeners.delete(fn) } }
+}, JSON.stringify)
 
 export function usePeriod() {
   const { weekStart } = useStore().settings
-  const { preset, custom } = useSyncExternalStore(watchPeriod, () => periodChoice)
+  const { preset, custom } = choice.use()
   const period = preset === 'custom' && custom ? custom : presetRange(preset === 'custom' ? 'month' : preset, weekStart)
   return {
     period,
     preset,
     /** Custom starts from the dates on show, to be adjusted from there */
-    setPreset: (p: Preset) => choosePeriod({ preset: p, custom: p === 'custom' && preset !== 'custom' ? period : custom }),
-    setCustom: (c: Period) => choosePeriod({ preset: 'custom', custom: c }),
+    setPreset: (p: Preset) => choice.set({ preset: p, custom: p === 'custom' && preset !== 'custom' ? period : custom }),
+    setCustom: (c: Period) => choice.set({ preset: 'custom', custom: c }),
   }
 }
 

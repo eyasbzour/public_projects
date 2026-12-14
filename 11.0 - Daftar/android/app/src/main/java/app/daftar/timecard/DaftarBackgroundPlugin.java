@@ -5,10 +5,11 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.PluginMethod;
 
+import java.io.File;
+
 /**
- * Keeps the periodic background check scheduled. Called from the web side whenever open
- * shifts or the reminder settings change; also enqueued when the plugin loads, so a
- * worker configured once keeps running across app updates.
+ * Takes what the widget and the reminder go by from the app (lib/background.ts), and keeps the
+ * periodic check scheduled, so it goes on running across app updates.
  */
 @CapacitorPlugin(name = "DaftarBackground")
 public class DaftarBackgroundPlugin extends Plugin {
@@ -18,9 +19,15 @@ public class DaftarBackgroundPlugin extends Plugin {
         try { CapWorker.enqueue(getContext()); } catch (Exception ignored) { /* a failed schedule must not crash bridge init */ }
     }
 
+    /** Keeps the snapshot and draws the widget from it. Rejects when either could not be done. */
     @PluginMethod
     public void configure(PluginCall call) {
-        try { CapWorker.enqueue(getContext()); } catch (Exception ignored) { /* the on-open checks still apply */ }
-        call.resolve();
+        try {
+            CapWorker.write(new File(getContext().getFilesDir(), CapWorkerLogic.FILE_NATIVE_STATE), call.getString("snapshot"));
+            CapWorker.check(getContext());
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not update the widget and reminders", e);
+        }
     }
 }

@@ -10,8 +10,8 @@ const LATEST_URL = 'https://api.github.com/repos/eyasbzour/daftar/releases/lates
 // 1. The banner can never appear on the web build: App.tsx runs checkForUpdate only when
 //    Capacitor.isNativePlatform() (APK updates are native-only by design there), so the
 //    intercepted GitHub request is never even made in a browser.
-// Dismissal itself is now persisted in localStorage and unit-tested in
-// tests/unit/lib/update.test.ts; this spec stays fixme only because checkForUpdate is
+// Dismissal itself is kept by src/lib/onDevice.ts and unit-tested in
+// tests/unit/lib/onDevice.test.ts; this spec stays fixme only because checkForUpdate is
 // native-only and unreachable on web.
 test.fixme('a newer release shows the banner, and dismissing it survives a reload', async ({ page }) => {
   await page.route(LATEST_URL, async (route) => {

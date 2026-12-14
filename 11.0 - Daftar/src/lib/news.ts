@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react'
 import { Capacitor } from '@capacitor/core'
+import { onDevice } from './onDevice'
 import { firstStart } from './store'
 import { APP_VERSION, isNewer } from './update'
 
@@ -16,28 +16,13 @@ const ANDROID: Feature[] = ['widgetOut', 'widget', 'remind', 'backups']
 export const newsSince = (since = '0', android = Capacitor.getPlatform() === 'android') =>
   NEWS.filter((n) => isNewer(n.version, since)).flatMap((n) => n.features).filter((f) => android || !ANDROID.includes(f))
 
-/** The version whose news was last seen or waved away. Device-local: it must not travel in backups. */
-const SEEN_KEY = 'daftar.newsSeen'
-/** The last release that didn't keep SEEN_KEY: a notebook without the key was last opened on it, or before. */
+/** The last release that didn't keep what was seen: a notebook without it was last opened on that one, or before. */
 const BEFORE_NEWS = '1.1.20'
+/** The version whose news was last seen or waved away. With no storage to say, no news rather than the same every time. */
+const seen = onDevice('daftar.newsSeen', (saved) => saved ?? (saved === undefined || firstStart ? APP_VERSION : BEFORE_NEWS))
 
-let seen: string = (() => {
-  try {
-    const saved = localStorage.getItem(SEEN_KEY)
-    if (saved) return saved
-  } catch { return APP_VERSION } // storage unavailable: no news rather than the same news every time
-  return firstStart ? APP_VERSION : BEFORE_NEWS
-})()
-const subs = new Set<() => void>()
-
-export function markNewsSeen() {
-  seen = APP_VERSION
-  try { localStorage.setItem(SEEN_KEY, seen) } catch { /* asked again next time */ }
-  subs.forEach((f) => f())
-}
-if (seen === APP_VERSION || !newsSince(seen).length) markNewsSeen()
+export const markNewsSeen = () => seen.set(APP_VERSION)
+if (seen.get() === APP_VERSION || !newsSince(seen.get()).length) markNewsSeen()
 
 /** What this phone's owner hasn't been told about yet. */
-export function useUnseenNews(): Feature[] {
-  return newsSince(useSyncExternalStore((cb) => (subs.add(cb), () => subs.delete(cb)), () => seen))
-}
+export const useUnseenNews = (): Feature[] => newsSince(seen.use())

@@ -5,21 +5,21 @@ import { listAutoBackups, readAutoBackup, type AutoBackup } from '../lib/autobac
 import { readBackup, type ReadBackup } from '../lib/backup'
 import { choiceFor, mergeStates, type Choice, type Choices, type Conflict } from '../lib/merge'
 import { entryMinutes, ownRate, perKey } from '../lib/pay'
-import { getState, replaceState } from '../lib/store'
+import { getState, replaceState, useStore } from '../lib/store'
 import { isoDate, nowHM } from '../lib/dates'
 import { type Employee, type Entry, type Payment, type State } from '../lib/types'
-import { showToast } from '../components/toast'
-import { Segmented } from '../components/ui'
-import { Sheet } from '../components/Sheet'
+import { showToast } from './toast'
+import { Segmented } from './ui'
+import { Sheet } from './Sheet'
 
 type Backup = Extract<ReadBackup, { ok: true }>
 type Step = 'choose' | 'merge' | 'replace'
 
-/** The automatic backups on this phone, newest first; none on the web version. */
+/** The automatic backups on this phone, newest first; none on the web version. `failed` when they can't be read. */
 export function useAutoBackups() {
-  const [autos, setAutos] = useState<AutoBackup[]>([])
-  useEffect(() => { void listAutoBackups().then(setAutos) }, [])
-  return autos
+  const [found, setFound] = useState<{ autos: AutoBackup[]; failed: boolean }>({ autos: [], failed: false })
+  useEffect(() => { listAutoBackups().then((autos) => setFound({ autos, failed: false }), () => setFound({ autos: [], failed: true })) }, [])
+  return found
 }
 
 /** "13 Dec 2026 · 8:15 AM" */
@@ -32,24 +32,25 @@ export const backupTime = (f: Fmt, a: AutoBackup) => `${f.date(isoDate(new Date(
  */
 export function RestoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useFmt()
+  const here = useStore() // as it is now: a clock-out from the widget can arrive while this is open
   return (
     <Sheet open={open} onClose={onClose} title={t('data.restore')}>
-      <RestoreSteps onClose={onClose} />
+      <RestoreSteps here={here} onClose={onClose} />
     </Sheet>
   )
 }
 
 /** Its own component so that every opening starts from the pick: a closed sheet drops its content. */
-function RestoreSteps({ onClose }: { onClose: () => void }) {
+function RestoreSteps({ here, onClose }: { here: State; onClose: () => void }) {
   const [backup, setBackup] = useState<Backup | null>(null)
-  return backup ? <RestoreBody backup={backup} onBack={() => setBackup(null)} onClose={onClose} /> : <RestorePick onPick={setBackup} />
+  return backup ? <RestoreBody here={here} backup={backup} onBack={() => setBackup(null)} onClose={onClose} /> : <RestorePick onPick={setBackup} />
 }
 
 function RestorePick({ onPick }: { onPick: (b: Backup) => void }) {
   const f = useFmt()
   const { t } = f
   const picker = useRef<HTMLInputElement>(null)
-  const autos = useAutoBackups()
+  const { autos, failed } = useAutoBackups()
   const [error, setError] = useState('')
 
   const pick = async (read: () => Promise<ReadBackup>) => {
@@ -76,6 +77,7 @@ function RestorePick({ onPick }: { onPick: (b: Backup) => void }) {
         }}
       />
       {error && <span className="field-error" role="alert">{error}</span>}
+      {failed && <span className="field-error" role="alert">{t('data.autoFailed')}</span>}
       {autos.length > 0 && (
         <div className="auto-backups">
           <h3 className="field-label">{t('data.autoTitle')}</h3>
@@ -96,20 +98,18 @@ function RestorePick({ onPick }: { onPick: (b: Backup) => void }) {
   )
 }
 
-function RestoreBody({ backup, onBack, onClose }: { backup: Backup; onBack: () => void; onClose: () => void }) {
+function RestoreBody({ here, backup, onBack, onClose }: { here: State; backup: Backup; onBack: () => void; onClose: () => void }) {
   const f = useFmt()
   const { t } = f
   const [step, setStep] = useState<Step>('choose')
   const [choices, setChoices] = useState<Choices>({})
-  // this phone as it was when the backup was opened; the merge is worked out against it
-  const [here] = useState<State>(getState)
   const result = mergeStates(here, backup.data, choices)
   const date = backup.savedAt ? f.date(isoDate(new Date(backup.savedAt))) : '?'
 
   const finish = (next: State, done: string) => {
-    const before = replaceState(next)
+    const undo = replaceState(next)
     onClose()
-    showToast(done, () => replaceState(before))
+    showToast(done, undo)
   }
 
   if (step === 'choose') {

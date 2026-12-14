@@ -1,5 +1,5 @@
 import { isoDate, nowHM } from './dates.ts'
-import type { Employee, Entry, Payment, State, Tombstone } from './types'
+import type { Employee, Entry, Payment, Settings, State, Tombstone } from './types'
 
 /**
  * A backup is the whole notebook in one JSON file: settings, people, every entry and paid mark.
@@ -43,7 +43,20 @@ const opt = (v: unknown, check: (v: unknown) => boolean) => v === undefined || c
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^\d{2}:\d{2}$/
 
-const isEmployee = (e: Employee) => str(e?.id) && str(e.name) && opt(e.phone, str) && opt(e.rate, num) && opt(e.dayRate, num) && opt(e.updatedAt, str)
+const oneOf = (...values: unknown[]) => (v: unknown) => values.includes(v)
+/** Checks the fields that are there: older versions had fewer. */
+const fields = (v: unknown, checks: Record<string, (v: unknown) => boolean>) =>
+  typeof v === 'object' && v !== null && Object.entries(checks).every(([k, check]) => opt((v as Record<string, unknown>)[k], check))
+const earlier = (checks: Parameters<typeof fields>[1]) => (v: unknown) =>
+  Array.isArray(v) && v.every((x) => fields(x, checks) && DATE.test(x.before))
+const PAY = { dayHours: num, rate: num, otMult: num, payBy: oneOf('hour', 'day'), dayRate: num, extraRate: num, shortDay: oneOf('part', 'full'), partHour: oneOf('part', 'full') }
+const OWN = { rate: num, dayRate: num }
+
+const isSettings = (s: unknown): s is Settings => fields(s, {
+  ...PAY, earlier: earlier(PAY), currency: str, lang: oneOf('en', 'ar'), theme: oneOf('system', 'light', 'dark'), clock: oneOf(12, 24), weekStart: num,
+  bizName: str, bizPhone: str, dayStart: str, lateGrace: num, autoOutHrs: num, remindAt: str, empSort: str,
+})
+const isEmployee = (e: Employee) => str(e?.id) && str(e.name) && fields(e, { ...OWN, earlier: earlier(OWN), phone: str, updatedAt: str })
 const isEntry = (e: Entry) =>
   str(e?.id) && str(e.empId) && DATE.test(e.date) &&
   opt(e.start, (v) => str(v) && TIME.test(v as string)) && opt(e.end, (v) => str(v) && TIME.test(v as string)) &&
@@ -60,10 +73,10 @@ export function readBackup(text: string): ReadBackup {
   const d = file.data as Partial<State>
   // paid marks and deletion notes came later: a backup from before them has none
   const employees = d.employees, entries = d.entries, paid = d.paid ?? [], deleted = d.deleted ?? []
-  if (!Array.isArray(employees) || !Array.isArray(entries) || !Array.isArray(paid) || !Array.isArray(deleted) || typeof d.settings !== 'object') {
+  if (!Array.isArray(employees) || !Array.isArray(entries) || !Array.isArray(paid) || !Array.isArray(deleted)) {
     return { ok: false, error: 'damaged' }
   }
-  if (!employees.every(isEmployee) || !entries.every(isEntry) || !paid.every(isPayment) || !deleted.every(isTombstone)) return { ok: false, error: 'damaged' }
+  if (!isSettings(d.settings) || !employees.every(isEmployee) || !entries.every(isEntry) || !paid.every(isPayment) || !deleted.every(isTombstone)) return { ok: false, error: 'damaged' }
   return {
     ok: true,
     data: { settings: d.settings, employees, entries, paid, deleted } as State,

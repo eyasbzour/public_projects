@@ -5,6 +5,7 @@ export default defineConfig({
   timeout: 240_000,
   reporter: 'list',
   use: {
+    viewport: { width: 412, height: 860 }, // a phone; desk.spec.ts is the wide window
     baseURL: 'http://127.0.0.1:4173',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',

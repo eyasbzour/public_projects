@@ -23,7 +23,7 @@ public class CapWorkerLogicTest {
         Map<String, String> names = new HashMap<>();
         names.put("emp1", "Alice");
         names.put("emp2", "Bob");
-        return new CapWorkerLogic.SnapshotInput(capHrs, remindAt, "", "", "", "", "", "", "", "", names, entries);
+        return new CapWorkerLogic.SnapshotInput(capHrs, remindAt, "", "", "", null, names, entries);
     }
 
     private static CapWorkerLogic.SnapshotInput input(double capHrs, String remindAt,
@@ -32,14 +32,11 @@ public class CapWorkerLogicTest {
     }
 
     @Test
-    public void overCapEntryClosesAtStartPlusCapAndIsExcludedFromOnClock() {
+    public void overCapEntryIsNotOnClock() {
         CapWorkerLogic.Computation result = CapWorkerLogic.compute(
             input(8, "", open("e1", "emp1", "2026-03-02", "08:00")),
             LocalDateTime.of(2026, 3, 2, 17, 0));
 
-        assertEquals(1, result.closures.size());
-        assertEquals("e1", result.closures.get(0).id);
-        assertEquals("16:00", result.closures.get(0).end);
         assertTrue(result.onClock.isEmpty());
     }
 
@@ -49,7 +46,6 @@ public class CapWorkerLogicTest {
             input(8, "", open("e1", "emp1", "2026-03-02", "08:00")),
             LocalDateTime.of(2026, 3, 2, 12, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertEquals(1, result.onClock.size());
         assertEquals("Alice", result.onClock.get(0).name);
         assertEquals("08:00", result.onClock.get(0).since);
@@ -61,7 +57,6 @@ public class CapWorkerLogicTest {
             input(0, "", open("e1", "emp1", "2026-03-02", "08:00")),
             LocalDateTime.of(2026, 3, 2, 23, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertEquals(1, result.onClock.size());
     }
 
@@ -72,7 +67,6 @@ public class CapWorkerLogicTest {
             input(24, "", open("e1", "emp1", "2026-03-02", "08:00")),
             LocalDateTime.of(2026, 3, 3, 8, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertEquals(1, result.onClock.size());
     }
 
@@ -82,20 +76,16 @@ public class CapWorkerLogicTest {
             input(23.99, "", open("e1", "emp1", "2026-03-02", "08:00")),
             LocalDateTime.of(2026, 3, 3, 8, 0));
 
-        assertEquals(1, result.closures.size());
-        // round(23.99 * 60) = 1439 minutes after 08:00.
-        assertEquals("07:59", result.closures.get(0).end);
         assertTrue(result.onClock.isEmpty());
     }
 
     @Test
     public void ageExactlyAtCapDoesNotClose() {
-        // Closure rule is a strict >: age == cap*60 stays on the clock.
+        // The cap is a strict >: age == cap*60 stays on the clock.
         CapWorkerLogic.Computation result = CapWorkerLogic.compute(
             input(8, "", open("e1", "emp1", "2026-03-02", "08:00")),
             LocalDateTime.of(2026, 3, 2, 16, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertEquals(1, result.onClock.size());
         assertEquals("Alice", result.onClock.get(0).name);
         assertEquals("08:00", result.onClock.get(0).since);
@@ -110,7 +100,6 @@ public class CapWorkerLogicTest {
                 new CapWorkerLogic.EntryInput("e3", "emp1", "2026-03-02", "", "", false, false)),
             LocalDateTime.of(2026, 3, 2, 12, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertTrue(result.onClock.isEmpty());
     }
 
@@ -123,7 +112,6 @@ public class CapWorkerLogicTest {
                 open("e3", "emp1", "2026-03-02", "bogus")),
             LocalDateTime.of(2026, 3, 2, 12, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertTrue(result.onClock.isEmpty());
     }
 
@@ -138,12 +126,11 @@ public class CapWorkerLogicTest {
     }
 
     @Test
-    public void ageOverLiveWindowIsNeitherClosureNorOnClock() {
+    public void ageOverLiveWindowIsNotOnClock() {
         CapWorkerLogic.Computation result = CapWorkerLogic.compute(
             input(0, "", open("e1", "emp1", "2026-03-02", "08:00")),
             LocalDateTime.of(2026, 3, 3, 8, 1));
 
-        assertTrue(result.closures.isEmpty());
         assertTrue(result.onClock.isEmpty());
     }
 
@@ -153,7 +140,6 @@ public class CapWorkerLogicTest {
             input(0, "", open("e1", "emp1", "2026-03-02", "08:00")),
             LocalDateTime.of(2026, 3, 3, 8, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertEquals(1, result.onClock.size());
         assertEquals("Alice", result.onClock.get(0).name);
     }
@@ -164,18 +150,15 @@ public class CapWorkerLogicTest {
             input(8, "", open("e1", "emp1", "2026-03-02", "13:00")),
             LocalDateTime.of(2026, 3, 2, 12, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertTrue(result.onClock.isEmpty());
     }
 
     @Test
-    public void overnightClosureEndsAfterMidnight() {
+    public void overnightShiftPastCapIsNotOnClock() {
         CapWorkerLogic.Computation result = CapWorkerLogic.compute(
             input(3, "", open("e1", "emp1", "2026-03-01", "23:00")),
             LocalDateTime.of(2026, 3, 2, 3, 0));
 
-        assertEquals(1, result.closures.size());
-        assertEquals("02:00", result.closures.get(0).end);
         assertTrue(result.onClock.isEmpty());
     }
 
@@ -287,7 +270,6 @@ public class CapWorkerLogicTest {
             input(8, "", new CapWorkerLogic.EntryInput("e1", "emp1", "2026-03-02", "08:00", "", false, true)),
             LocalDateTime.of(2026, 3, 2, 17, 0));
 
-        assertTrue(result.closures.isEmpty());
         assertEquals(1, result.onClock.size());
     }
 

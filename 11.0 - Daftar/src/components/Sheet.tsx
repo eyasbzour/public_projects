@@ -2,24 +2,30 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { XIcon } from '@phosphor-icons/react'
 import { useFmt } from '../lib/i18n'
-import { useBack } from './hooks'
+import { isDesk, useBack } from './hooks'
 
 const DRAWER_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)' // iOS-like drawer curve
 const OPEN_MS = 500
 const CLOSE_MS = 280
+/** Where a closed sheet waits: below the screen, or on a wide window just under its place, faded out. */
+const away = () => (isDesk() ? '12px' : '100%')
+const openMs = () => (isDesk() ? 200 : OPEN_MS)
+const closeMs = () => (isDesk() ? 150 : CLOSE_MS)
 
 /** Moves the sheet and fades its backdrop with it (the backdrop reads --fade). */
 function place(d: HTMLDialogElement, y: string, fade: number, ms = 0) {
-  d.style.transition = ms ? `transform ${ms}ms ${DRAWER_EASE}` : 'none'
+  d.style.transition = ms ? `transform ${ms}ms ${DRAWER_EASE}, opacity ${ms}ms ${DRAWER_EASE}` : 'none'
   d.style.setProperty('--fade-ms', `${ms}ms`)
   d.style.transform = `translateY(${y})`
   d.style.setProperty('--fade', String(fade))
 }
 
 /**
- * Bottom sheet on a native <dialog>. Closes with its X, the backdrop, Esc, Android back, or by
+ * Bottom sheet on a native <dialog>, or on a wide window a panel in the middle (desk.css). Closes with its X, the backdrop, Esc, Android back, or by
  * dragging down: from the grab bar at any time, from anywhere once its content is scrolled to the
- * top. `toolbar` stays pinned under the title (a picker's search box).
+ * top. `toolbar` stays pinned under the title (a picker's search box). While it slides away it keeps
+ * showing what it last showed and takes no taps, so callers can drop what it was about at once. Every
+ * opening starts afresh.
  */
 export function Sheet({ open, onClose, title, toolbar, children }: {
   open: boolean
@@ -30,7 +36,11 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const closeRef = useRef(onClose)
-  const [closing, setClosing] = useState(false)
+  const [shown, setShown] = useState(open) // open, or still sliding away
+  if (open && !shown) setShown(true)
+  const last = useRef({ title, toolbar, children })
+  useEffect(() => { if (open) last.current = { title, toolbar, children } })
+  const show = open ? { title, toolbar, children } : last.current
   const { t } = useFmt()
   useEffect(() => { closeRef.current = onClose }, [onClose])
 
@@ -39,9 +49,9 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
     const d = ref.current!
     if (open && !d.open) {
       d.showModal()
-      place(d, '100%', 0)
+      place(d, away(), 0)
       void d.offsetHeight // commit the start position so the slide-in transitions
-      place(d, '0px', 1, OPEN_MS)
+      place(d, '0px', 1, openMs())
       // showModal focuses the first focusable element, the close button, where a stray Space
       // would close the sheet. Focus the marked field instead, or the sheet itself. A phone held
       // sideways has too little height for a keyboard that opens by itself, so there the field
@@ -50,17 +60,16 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
       const target = field && window.innerHeight >= 480 ? field : d.querySelector<HTMLElement>('.sheet-body')
       target?.focus({ preventScroll: true })
     } else if (open && d.open) {
-      place(d, '0px', 1, OPEN_MS) // reopened while it was still sliding out
-      setClosing(false)
+      place(d, '0px', 1, openMs()) // reopened while it was still sliding out
     }
     if (!open && d.open) {
-      setClosing(true)
-      place(d, '100%', 0, CLOSE_MS)
+      const ms = closeMs()
+      place(d, away(), 0, ms)
       const id = setTimeout(() => {
         d.close()
         d.removeAttribute('style')
-        setClosing(false)
-      }, CLOSE_MS)
+        setShown(false)
+      }, ms)
       return () => clearTimeout(id)
     }
   }, [open])
@@ -121,7 +130,7 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
       if (phase !== 'drag') { phase = 'idle'; return }
       phase = 'idle'
       if (dy > d.offsetHeight * 0.35 || (velocity > 0.5 && dy > 24)) closeRef.current()
-      else place(d, '0px', 1, OPEN_MS)
+      else place(d, '0px', 1, openMs())
     }
     d.addEventListener('touchstart', onStart, { passive: true })
     d.addEventListener('touchmove', onMove, { passive: false })
@@ -148,18 +157,18 @@ export function Sheet({ open, onClose, title, toolbar, children }: {
         e.preventDefault()
         closeRef.current()
       }}
-      onClick={(e) => e.target === ref.current && closeRef.current()}
+      onClick={(e) => open && e.target === ref.current && closeRef.current()}
     >
-      <div className="sheet-body" tabIndex={-1}>
+      <div className="sheet-body" tabIndex={-1} inert={!open}>
         <div className="sheet-grab">
           <div className="sheet-handle" aria-hidden />
           <header className="sheet-head">
-            <h2>{title}</h2>
+            <h2>{show.title}</h2>
             <button className="icon-btn" onClick={() => closeRef.current()} aria-label={t('common.close')}><XIcon size={20} /></button>
           </header>
-          {(open || closing) && toolbar}
+          {shown && show.toolbar}
         </div>
-        {(open || closing) && children}
+        {shown && show.children}
       </div>
     </dialog>,
     document.body,

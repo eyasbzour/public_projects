@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { onDevice } from './onDevice'
 
 /** Version of this build, from package.json (see vite.config.ts). */
 export const APP_VERSION = __APP_VERSION__
@@ -71,29 +72,11 @@ export function checkIfStale() {
   if (Date.now() - lastCheck > 6 * 3600_000) void checkForUpdate({ quiet: true })
 }
 
-// The version whose update banner was dismissed. Device-local UI preference like PeriodPicker's
-// key: kept on this phone only, so it must NOT travel in backups.
-export const UPDATE_DISMISSED_KEY = 'daftar.updateDismissed'
+/** The version whose update banner was dismissed. */
+const dismissed = onDevice('daftar.updateDismissed', (saved) => saved ?? '')
 
-// In-memory copy set by dismissUpdate: authoritative for this session (so dismissal holds
-// even when the storage write fails, private mode etc.), while storage is the cold-start
-// source that makes it survive restarts.
-let dismissedInMemory: string | null = null
-
-function readDismissedVersion(): string | null {
-  if (dismissedInMemory !== null) return dismissedInMemory
-  try { return localStorage.getItem(UPDATE_DISMISSED_KEY) } catch { return null }
-}
-
-export function isDismissed(version: string) {
-  return version !== '' && readDismissedVersion() === version
-}
-
-export function dismissUpdate(version: string) {
-  dismissedInMemory = version
-  try { localStorage.setItem(UPDATE_DISMISSED_KEY, version) } catch { /* storage unavailable: in-memory mirror above still dismisses for this session */ }
-  set({ ...state })
-}
+export const useDismissed = (version: string) => dismissed.use() === version
+export const dismissUpdate = dismissed.set
 
 /** Downloads the new APK (reusing a complete earlier download) and opens the system installer. */
 export async function installUpdate() {

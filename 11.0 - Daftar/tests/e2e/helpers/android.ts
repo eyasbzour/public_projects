@@ -13,8 +13,8 @@ export async function fakeAndroid(page: Page, files: Record<string, string> = {}
     const write = (f: Record<string, string>) => sessionStorage.setItem(key, JSON.stringify(f))
     if (!read()) write(files)
     const isFull = () => sessionStorage.getItem(full) != null
-    const missing = () => Promise.reject(new Error('File does not exist.'))
-    const calls: Record<string, (o: { path: string; data: string }) => Promise<unknown>> = {
+    const missing = () => Promise.reject(Object.assign(new Error('File does not exist.'), { code: 'OS-PLUG-FILE-0008' }))
+    const calls: Record<string, (o: { path: string; data: string; snapshot: string }) => Promise<unknown>> = {
       'Filesystem.mkdir': async () => {},
       'Filesystem.readdir': async ({ path }) => ({
         files: Object.keys(read()).filter((p) => p.startsWith(`${path}/`)).map((p) => ({ name: p.slice(path.length + 1), type: 'file' })),
@@ -27,7 +27,8 @@ export async function fakeAndroid(page: Page, files: Record<string, string> = {}
         delete f[path]
         write(f)
       },
-      'DaftarBackground.configure': async () => {},
+      // DaftarBackgroundPlugin.java, short of drawing the widget
+      'DaftarBackground.configure': async ({ snapshot }) => { if (isFull()) throw new Error('ENOSPC'); write({ ...read(), 'native-state.json': snapshot }) },
       'LocalNotifications.cancel': async () => {},
       'LocalNotifications.checkPermissions': async () => ({ display: 'granted' }),
     }
@@ -46,7 +47,7 @@ export async function fakeAndroid(page: Page, files: Record<string, string> = {}
           header('Filesystem'), header('DaftarBackground'), header('LocalNotifications'),
           { name: 'App', methods: ['addListener', 'removeListener'].map((name) => ({ name, rtype: 'callback' })) },
         ],
-        nativePromise: (plugin: string, method: string, options: { path: string; data: string }) => calls[`${plugin}.${method}`](options),
+        nativePromise: (plugin: string, method: string, options: { path: string; data: string; snapshot: string }) => calls[`${plugin}.${method}`](options),
         nativeCallback: async () => 'listener',
       },
     })

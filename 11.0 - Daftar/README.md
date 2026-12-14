@@ -8,7 +8,7 @@ Daftar is a timecard app for small businesses. You clock your employees in and o
 
 There is no account and no server. Everything you enter stays on your device, in English or Arabic.
 
-**[Download the Android app](https://github.com/eyasbzour/daftar/releases/latest)** (Android 8 or later), or [use it in a browser](https://eyasbzour.github.io/daftar/). On an iPhone, open the browser version in Safari and choose Share > Add to Home Screen.
+**[Download the Android app](https://github.com/eyasbzour/daftar/releases/latest)** (Android 8 or later), or [use it in a browser](https://eyasbzour.github.io/daftar/). On a computer it fills the window, with each person's days open beside the list. On an iPhone, open the browser version in Safari and choose Share > Add to Home Screen.
 
 <p align="center">
   <img src="docs/screenshots/today-en.png" width="160" alt="Today: who is on shift">
@@ -98,6 +98,8 @@ The automatic backups live on the phone itself, so they are lost if the phone is
 Pay is worked out one day at a time. Hours up to the length of the working day are paid at the hourly rate. Anything past that on the same day is overtime, paid at the rate times the overtime multiplier. If a shift's end time is earlier than its start time, the shift ran past midnight. An employee's own rate, when set, replaces the default.
 
 Pay can also go by the day. A full working day earns the day wage, and each hour past it earns a fixed amount set as the extra hour pay. Settings decides what a shorter day earns: its share of the day wage (half the hours, half the wage) or all of it. Part of an extra hour works the same way: it earns its share of the extra hour pay, or the whole amount once the hour has started. An employee's own day wage, when set, replaces the default.
+
+A change to a rate, to the length of the working day or to any other pay setting counts from the day you make it. Days before that keep the pay they had, whether or not you have paid them.
 
 Marking a day paid records that day's pay at that moment. If hours on a paid day are added or edited later, the day is flagged as changed and the difference counts as still owed until you mark it paid again. A day with a shift still on the clock can't be marked paid, because its pay is still growing. Deleting all of a day's time also clears its paid mark.
 

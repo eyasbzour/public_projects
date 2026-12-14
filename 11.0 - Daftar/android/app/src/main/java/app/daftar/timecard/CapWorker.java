@@ -11,8 +11,6 @@ import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.work.ExistingPeriodicWorkPolicy;
-import androidx.work.ExistingWorkPolicy;
-import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
@@ -24,21 +22,20 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Periodic background check, about every quarter hour and whenever the app last configured it.
- * Reads the snapshot the app leaves in its files (native-state.json), closes any shift past the
- * auto-close cap into pending-closures.json for the app to merge on its next open, refreshes
- * the widget's snapshot, and posts the still-on-the-clock reminder once in its evening window.
- * Everything here is a nudge or bookkeeping: failures are swallowed, never retried in loops.
+ * The check behind the widget and the still-on-the-clock reminder. It reads the snapshot the app
+ * handed over (native-state.json), writes what the widget shows, and posts the reminder once in its
+ * evening window. It runs when the app hands one over ({@link DaftarBackgroundPlugin}) and about
+ * every quarter hour, whether the app is open or not. It never writes the notebook: a shift past the
+ * auto-close cap only leaves the widget here, and the app closes it on its next open.
  * The decisions live in {@link CapWorkerLogic}; this class only does file and notification I/O.
  */
 public class CapWorker extends Worker {
@@ -52,27 +49,24 @@ public class CapWorker extends Worker {
     static void enqueue(Context context) {
         PeriodicWorkRequest periodic = new PeriodicWorkRequest.Builder(CapWorker.class, 15, TimeUnit.MINUTES).build();
         WorkManager.getInstance(context).enqueueUniquePeriodicWork("daftar-cap-check", ExistingPeriodicWorkPolicy.KEEP, periodic);
-        OneTimeWorkRequest once = new OneTimeWorkRequest.Builder(CapWorker.class).build();
-        WorkManager.getInstance(context).enqueueUniqueWork("daftar-cap-check-once", ExistingWorkPolicy.REPLACE, once);
     }
 
     @NonNull
     @Override
     public Result doWork() {
         try {
-            runChecks();
+            check(getApplicationContext());
         } catch (Exception ignored) {
-            // A damaged snapshot or a missing file must never loop retries.
+            // Never retried in a loop. The app runs the same check when it opens, and says what fails then.
         }
         return Result.success();
     }
 
-    private void runChecks() throws Exception {
-        Context context = getApplicationContext();
+    /** Runs the check now. Throws when there was something to do and a file could not be read or written. */
+    static synchronized void check(Context context) throws Exception {
         File snapFile = new File(context.getFilesDir(), CapWorkerLogic.FILE_NATIVE_STATE);
         if (!snapFile.exists()) return;
-        JSONObject snap = new JSONObject(readText(snapFile));
-        CapWorkerLogic.SnapshotInput input = CapWorkerLogic.parse(snap);
+        CapWorkerLogic.SnapshotInput input = CapWorkerLogic.parse(new JSONObject(readText(snapFile)));
         if (input == null) return;
         // clocked out on the widget, and only waiting for the app to write it down
         Set<String> outs = WidgetOuts.read(context).keySet();
@@ -81,39 +75,20 @@ public class CapWorker extends Worker {
         LocalDateTime now = LocalDateTime.now();
         CapWorkerLogic.Computation computation = CapWorkerLogic.compute(input, now);
 
-        if (!computation.closures.isEmpty()) {
-            JSONArray closures = new JSONArray();
-            for (CapWorkerLogic.Closure closure : computation.closures) {
-                closures.put(new JSONObject().put("id", closure.id).put("end", closure.end));
-            }
-            JSONObject pending = new JSONObject().put("closures", closures);
-            writeText(new File(context.getFilesDir(), CapWorkerLogic.FILE_PENDING_CLOSURES), pending.toString());
+        if (computation.reminderMarker != null) {
+            maybeRemind(context, input.remindTitle, computation.reminderNames, computation.reminderMarker);
         }
 
-        JSONObject widget = new JSONObject()
-            .put("updatedAt", Instant.now().toString())
-            // Patterns ({n} unsubstituted); written even when empty, the provider falls back to English.
-            .put("subNone", input.subNone)
-            .put("subMany", input.subMany)
-            .put("out", input.out)
-            .put("undo", input.undo)
-            .put("failed", input.failed)
-            .put("am", input.am)
-            .put("pm", input.pm);
         JSONArray onClock = new JSONArray();
         for (CapWorkerLogic.OnClock entry : computation.onClock) {
             onClock.put(new JSONObject().put("id", entry.id).put("empId", entry.empId).put("name", entry.name).put("since", entry.since));
         }
-        widget.put("onClock", onClock);
-        writeText(new File(context.getFilesDir(), CapWorkerLogic.FILE_WIDGET_STATE), widget.toString());
+        JSONObject widget = input.words.put("onClock", onClock);
+        write(new File(context.getFilesDir(), CapWorkerLogic.FILE_WIDGET_STATE), widget.toString());
         DaftarWidgetProvider.Companion.updateAll(context);
-
-        if (computation.reminderMarker != null) {
-            maybeRemind(context, input.remindTitle, computation.reminderNames, computation.reminderMarker);
-        }
     }
 
-    private void maybeRemind(Context context, String remindTitle, List<String> names, String reminderMarker) throws Exception {
+    private static void maybeRemind(Context context, String remindTitle, List<String> names, String reminderMarker) throws Exception {
         File marker = new File(context.getFilesDir(), "remind-marker.txt");
         String posted = marker.exists() ? readText(marker).trim() : "";
         String markerDate = LocalDateTime.parse(reminderMarker).toLocalDate().toString();
@@ -143,7 +118,7 @@ public class CapWorker extends Worker {
             .setAutoCancel(true)
             .setColor(0xFF1D6B43);
         nm.notify(NOTIF_ID, builder.build());
-        writeText(marker, reminderMarker);
+        write(marker, reminderMarker);
     }
 
     private static String readText(File file) throws Exception {
@@ -156,9 +131,7 @@ public class CapWorker extends Worker {
         return sb.toString();
     }
 
-    private static void writeText(File file, String text) throws Exception {
-        try (OutputStreamWriter writer = new OutputStreamWriter(new java.io.FileOutputStream(file), StandardCharsets.UTF_8)) {
-            writer.write(text);
-        }
+    static void write(File file, String text) throws IOException {
+        if (!NotebookPlugin.replace(file, text)) throw new IOException("Could not write " + file.getName());
     }
 }

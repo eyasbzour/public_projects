@@ -3,49 +3,19 @@ import { CaretRightIcon, DownloadSimpleIcon } from '@phosphor-icons/react'
 import { Capacitor } from '@capacitor/core'
 import { CURRENCIES, useFmt } from '../lib/i18n'
 import { addHours, isoDate } from '../lib/dates'
-import { getState, numText, parseNum, saveSettings, useStore } from '../lib/store'
+import { getState, parseNum, saveSettings, useStore } from '../lib/store'
 import { type Lang, type PayBy, type Theme } from '../lib/types'
-import { Field, Segmented } from '../components/ui'
+import { Field, NumberInput, Segmented } from '../components/ui'
 import { UpdateAction, updateError, updateHint } from '../components/UpdateAction'
 import { Picker } from '../components/pickers/Picker'
 import { TimeField } from '../components/pickers/TimeField'
 import { backupJson, backupName } from '../lib/backup'
-import { backupTime, RestoreSheet, useAutoBackups } from './Restore'
+import { backupTime, RestoreSheet, useAutoBackups } from '../components/Restore'
 import { WhatsNew } from '../components/WhatsNew'
 import { setGuide } from '../lib/guide'
 import { newsSince } from '../lib/news'
 import { shareFile, textToBase64 } from '../lib/files'
 import { APP_VERSION, checkForUpdate, DEVELOPER_HANDLE, DEVELOPER_PHONE, DEVELOPER_URL, useUpdate } from '../lib/update'
-
-/**
- * Keeps the typed text locally and stores the number only once it parses. `off` is for a number
- * that 0 turns off: an empty field means 0 too, and shows this word.
- */
-export function NumberInput({ value, onCommit, min = 0, max = Infinity, suffix, off }: { value: number; onCommit: (n: number) => void; min?: number; max?: number; suffix?: string; off?: string }) {
-  const show = (v: number) => (off && !v ? '' : numText(v))
-  const read = (s: string) => (off && !s.trim() ? 0 : parseNum(s))
-  const [text, setText] = useState(show(value))
-  const n = read(text)
-  const valid = n >= min && n <= max
-  return (
-    <span className="input-suffix">
-      <input
-        type="text"
-        inputMode="decimal"
-        value={text}
-        placeholder={off}
-        aria-invalid={!valid}
-        onChange={(e) => {
-          setText(e.target.value)
-          const v = read(e.target.value)
-          if (v >= min && v <= max) onCommit(v)
-        }}
-        onBlur={() => setText(show(value))}
-      />
-      {suffix && !(off && !text) && <span className="suffix">{suffix}</span>}
-    </span>
-  )
-}
 
 /**
  * The grace period, typed in minutes or hours and stored as minutes. Switching the unit keeps the
@@ -93,6 +63,7 @@ export function Settings() {
     <>
       <header className="top"><h1>{t('nav.settings')}</h1></header>
 
+      <div className="settings">
       <section className="group">
         <h2 className="group-title">{t('set.biz')}</h2>
         <Field label={t('set.bizName')} hint={t('set.bizHint')}>
@@ -105,6 +76,7 @@ export function Settings() {
 
       <section className="group">
         <h2 className="group-title">{t('set.pay')}</h2>
+        <p className="field-hint">{t('set.payFrom')}</p>
         <Field label={t('set.payBy')}>
           <Segmented<PayBy> value={settings.payBy} onChange={(payBy) => saveSettings({ payBy })} options={[['hour', t('set.byHour')], ['day', t('set.byDay')]]} />
         </Field>
@@ -229,6 +201,7 @@ export function Settings() {
           </div>
         </dl>
       </section>
+      </div>
     </>
   )
 }
@@ -243,7 +216,7 @@ function BackupSection() {
   const { t } = f
   const [error, setError] = useState('')
   const [restoring, setRestoring] = useState(false)
-  const [newest] = useAutoBackups()
+  const { autos: [newest], failed } = useAutoBackups()
 
   const save = async () => {
     setError('')
@@ -266,7 +239,7 @@ function BackupSection() {
       <button className="link-row" onClick={() => setRestoring(true)}>
         <span>
           <span className="field-label">{t('data.restore')}</span>
-          <span className="field-hint">{newest ? t('data.fromAuto', { at: backupTime(f, newest) }) : t('data.fromFile')}</span>
+          <span className={failed ? 'field-error' : 'field-hint'}>{failed ? t('data.autoFailed') : newest ? t('data.fromAuto', { at: backupTime(f, newest) }) : t('data.fromFile')}</span>
         </span>
         <CaretRightIcon size={18} className="flip" aria-hidden />
       </button>

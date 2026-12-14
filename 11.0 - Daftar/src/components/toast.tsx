@@ -1,6 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { useFmt } from '../lib/i18n'
+import { useFmt, type Fmt } from '../lib/i18n'
+import { entryMinutes } from '../lib/pay'
+import { getState, type ClockedOut } from '../lib/store'
 
 /** One short message at a time, with an optional Undo. */
 type Toast = { id: number; message: string; undo?: () => void }
@@ -17,6 +19,15 @@ export function showToast(message: string, undo?: () => void, ms = SHOW_MS) {
   current = { id: Date.now(), message, undo }
   emit()
   timer = window.setTimeout(hideToast, ms)
+}
+
+/** Who was just clocked out, in words. A shift that ended the minute it began was dropped, and says so. */
+export function clockedOutText(f: Fmt, { closed, dropped }: ClockedOut) {
+  const n = closed.length + dropped.length
+  if (n > 1) return f.t('toast.clockedOutAll', { n })
+  const [e] = [...closed, ...dropped]
+  const name = getState().employees.find((x) => x.id === e.empId)?.name ?? ''
+  return closed.length ? f.t('toast.clockedOut', { name, h: f.hm(entryMinutes(e)) }) : f.t('toast.clockOutDropped', { name })
 }
 
 export function hideToast() {

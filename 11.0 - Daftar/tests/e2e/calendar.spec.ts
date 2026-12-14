@@ -68,6 +68,17 @@ test('a day where everyone who worked is paid shows the paid tick and legend', a
   await expect(page.locator('.cal-legend')).toContainText('Everyone paid')
 })
 
+test('a paid day whose hours grew since has no tick: something is owed for it again', async ({ page }) => {
+  const { state, paidDay } = seeded()
+  state.entries[0].hours = 9
+  await seedState(page, state)
+  await page.goto('/')
+  await gotoTab(page, 'Calendar')
+  const cell = page.getByRole('button', { name: new RegExp(longDateLabel(paidDay)) })
+  await expect(cell).toBeVisible()
+  await expect(cell.locator('.cal-paid')).toHaveCount(0)
+})
+
 test('the employee filter limits the day view to that person', async ({ page }) => {
   const { state, paidDay } = seeded()
   await seedState(page, state)

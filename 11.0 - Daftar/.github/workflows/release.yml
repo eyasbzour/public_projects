@@ -1,7 +1,7 @@
 # Publishes a release when a version tag is pushed: `git tag v1.2.0 && git push origin v1.2.0`.
 # It builds the APK, signs it with the release key kept in the repository's secrets, and attaches
 # it to GitHub release v<version>; installed apps find it through the update check (src/lib/update.ts).
-# A tag that already has a release replaces it: move the tag (git push --force origin v1.2.0) to
+# A tag that already has a release gets its APK replaced: move the tag (git push --force origin v1.2.0) to
 # publish a fixed build under the same version.
 #
 # Secrets (Settings > Secrets and variables > Actions):
@@ -47,10 +47,34 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      # a third party's, so held to one exact version
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: platforms;android-37.0 build-tools;37.0.0
 
+      - run: npm ci
+      - run: npm test
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Android unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest
+
+      # only now, so that no test, package script or action before it ever runs beside the key
       - name: Signing key
         id: key
         env:
@@ -68,22 +92,6 @@ jobs:
           echo "$KEYSTORE" | base64 --decode > "$HOME/.daftar/daftar-release.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=daftar\nkeyPassword=%s\n' \
             "$HOME/.daftar/daftar-release.jks" "$STORE_PASSWORD" "$KEY_PASSWORD" > "$HOME/.daftar/keystore.properties"
-
-      - run: npm ci
-      - run: npm test
-
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Android unit tests
-        working-directory: android
-        run: ./gradlew :app:testDebugUnitTest
 
       # the same build `npm run apk` does on a desk: web build, Capacitor sync, signed assembleRelease
       - if: steps.key.outputs.mode == 'build'
@@ -112,8 +120,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           apk="release/daftar-${GITHUB_REF_NAME#v}.apk"
-          # a moved tag replaces its release; the tag itself stays where it was just pushed
-          gh release delete "$GITHUB_REF_NAME" --yes 2>/dev/null || true
+          # a moved tag's release gets the new APK and keeps its notes
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" "$apk" --verify-tag --title "Daftar ${GITHUB_REF_NAME#v}" --notes "Daftar ${GITHUB_REF_NAME#v}"
 
       - name: Remove the key
